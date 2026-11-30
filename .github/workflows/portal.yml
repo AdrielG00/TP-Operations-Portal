@@ -1,0 +1,354 @@
+name: Build Transit Pros Operations Portal
+
+# This workflow imports the two pinned, public, read-only source snapshots.
+# It only writes to the NEW TP-Operations-Portal repository.
+# Initial push: build, test, commit generated files. Manual run: optional Pages deployment.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/portal.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Deploy this generated site to GitHub Pages (public access; no secure login)'
+        required: false
+        type: boolean
+        default: false
+      refresh:
+        description: 'Regenerate from the pinned originals (overwrites generated site/source files)'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: tp-operations-portal-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ github.repository == 'AdrielG00/TP-Operations-Portal' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pages: read
+    steps:
+      - name: Check out the NEW portal repository
+        uses: actions/checkout@v4
+      - name: Get pinned original snapshots (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          for spec in 'Rate-Calculator 35c762e4cbbb070bffde2027c775566fe4faf528' 'CheatSheetPage a79e37608db2c6940ab1d4266faaec93dc20acac'; do
+            read -r repo sha <<< "$spec"
+            target="$RUNNER_TEMP/$repo"
+            mkdir -p "$target"
+            git -C "$target" init -q
+            git -C "$target" remote add origin "https://github.com/AdrielG00/$repo.git"
+            git -C "$target" fetch --depth=1 origin "$sha"
+            git -C "$target" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+            test "$(git -C "$target" rev-parse HEAD)" = "$sha"
+          done
+      - name: Prepare the integration generator and browser tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/build_portal.py" <<'PYTHON_PORTAL'
+          #!/usr/bin/env python3
+          """Build the independent Transit Pros portal from two read-only pinned snapshots."""
+          import argparse, hashlib, html, json, re, shutil
+          from pathlib import Path
+          from urllib.parse import unquote, urlsplit
+          
+          RATE_SHA = '35c762e4cbbb070bffde2027c775566fe4faf528'
+          CHEAT_SHA = 'a79e37608db2c6940ab1d4266faaec93dc20acac'
+          MODULES = [
+           ('Overview','Dashboard','index.html','Workspace overview','Start here and find the right resource.'),
+           ('Dispatch tools','Rate Calculator','legacy/home.html','Original OOP / rate tool','Coverage, TPG, vendor quotes and dispatch decisions.'),
+           ('Dispatch tools','Cheat Sheet','cheat/index.html','Verification & rate tools','VIN decoding, towing recommendations, verification and rate calculation.'),
+           ('Dispatch tools','Non-Tow Services','legacy/nontow.html','Roadside pricing','Non-tow service workflow and pricing.'),
+           ('Dispatch tools','Accident Scene','legacy/accidents.html','Accident procedures','Scene procedures and dispatch resources.'),
+           ('Dispatch tools','Specialty','legacy/spc.html','Specialty operations','Specialty resources and dispatch guidance.'),
+           ('Communication','Email Updates','legacy/email.html','Client communication','Prepare existing email updates.'),
+           ('Communication','ERS Templates','legacy/email-rqst.html','Request templates','Use established ERS request templates.'),
+           ('Communication','Inquiries','legacy/inquiries.html','Inquiry handling','Reference the existing inquiry workflow.'),
+           ('Resources','Client SOPs','legacy/clients.html','Client & procedure library','Browse client-specific and departmental SOPs.'),
+           ('Resources','FAQ / Common Issues','legacy/help.html','Operational help','Find answers to common dispatch questions.'),
+           ('Resources','ERS Directory','legacy/ersdirectory.html','Directory resources','Access the existing ERS directory.'),
+           ('Resources','Calculator Help','legacy/rc-help.html','Calculator guide','Review the existing step-by-step calculator instructions.'),
+          ]
+          CSS = r'''
+          /* Shared presentation only. Original calculator and dispatch logic are untouched. */
+          :root{--tp-navy:#142b43;--tp-navy-2:#203d58;--tp-ink:#172b40;--tp-muted:#586b7f;--tp-paper:#f0f4f8;--tp-line:#dce4ec;--tp-accent:#bb352b;--tp-side:242px;--tp-top:68px}
+          html{background:var(--tp-paper)!important}body.tp-portal{box-sizing:border-box;min-height:100vh;margin:0!important;padding:calc(var(--tp-top) + 26px) 30px 40px calc(var(--tp-side) + 30px)!important;background:var(--tp-paper)!important;color:var(--tp-ink);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:15px;font-weight:400}
+          .tp-portal .tp-chrome,.tp-portal .tp-chrome *,.tp-portal .tp-dashboard,.tp-portal .tp-dashboard *{box-sizing:border-box;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+          .tp-topbar{position:fixed;z-index:2000;inset:0 0 auto 0;height:var(--tp-top);display:flex;align-items:center;justify-content:space-between;gap:20px;padding:0 25px;background:#fff;border-bottom:1px solid var(--tp-line)}
+          .tp-brand{display:flex;align-items:center;gap:12px;color:var(--tp-ink);text-decoration:none!important;font-weight:800;letter-spacing:.025em}.tp-brand img{width:40px;height:40px;object-fit:contain}.tp-brand small{display:block;font-size:11px;color:var(--tp-muted);font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin-top:2px}.tp-breadcrumb{color:var(--tp-muted);font-size:13px;font-weight:600}
+          .tp-sidebar{position:fixed;z-index:1990;top:var(--tp-top);bottom:0;left:0;width:var(--tp-side);overflow:auto;padding:18px 12px;background:var(--tp-navy);color:#fff;scrollbar-width:thin}.tp-group{padding:15px 10px 5px;color:#a9bfd1;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.12em}.tp-sidebar a{display:block;padding:10px 12px;border-radius:7px;margin:2px 0;text-decoration:none!important;color:#e8f0f8!important;font-size:13px;font-weight:600;line-height:1.3;float:none!important}.tp-sidebar a:hover{background:var(--tp-navy-2)}.tp-sidebar a[aria-current=page]{background:#355777;box-shadow:inset 3px 0 #e57a6d;color:#fff!important}.tp-sidebar a:focus-visible,.tp-dashboard a:focus-visible{outline:3px solid #f7ad64;outline-offset:2px}
+          .tp-pagehead{margin:0 0 22px}.tp-pagehead .tp-kicker{color:var(--tp-accent);font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:800;margin:0 0 5px}.tp-pagehead h1{font-size:28px;line-height:1.2;margin:0 0 6px;color:var(--tp-ink);font-weight:750}.tp-pagehead p{color:var(--tp-muted);font-size:14px;margin:0;line-height:1.5}
+          .tp-dashboard{max-width:1400px;margin:auto}.tp-dashboard .tp-hero{border-radius:14px;background:var(--tp-navy);color:white;padding:28px 30px;margin-bottom:24px}.tp-hero h1{font-size:30px;line-height:1.15;margin:8px 0 12px}.tp-hero p{max-width:640px;margin:0;color:#d9e6f0;line-height:1.5}.tp-hero .tp-kicker{font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#f2a195}.tp-search{margin:0 0 24px;max-width:600px}.tp-search label{display:block;font-weight:700;font-size:13px;margin:0 0 6px}.tp-search input{width:100%;border:1px solid var(--tp-line);background:white;border-radius:8px;padding:12px 14px;color:var(--tp-ink);font-size:15px}.tp-section h2{font-size:18px;margin:0 0 12px}.tp-section{margin:0 0 26px}.tp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:14px}.tp-card{position:relative;display:flex;flex-direction:column;min-height:142px;border:1px solid var(--tp-line);border-radius:11px;background:#fff;padding:19px 20px;text-decoration:none!important;color:var(--tp-ink)!important;box-shadow:0 2px 8px #172b4008;transition:transform .15s,border-color .15s}.tp-card:hover{border-color:#849eb5;transform:translateY(-2px)}.tp-card .tp-card-label{font-size:10px;color:var(--tp-accent);font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}.tp-card strong{font-size:17px;line-height:1.3}.tp-card p{font-size:13px;color:var(--tp-muted);line-height:1.5;margin:6px 0 0}.tp-card .tp-open{font-size:12px;color:#375c7d;font-weight:700;margin-top:auto;padding-top:12px}.tp-empty{padding:20px;background:white;border-radius:9px;color:var(--tp-muted)}
+          body.tp-legacy input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),body.tp-legacy select,body.tp-legacy textarea{border:1px solid #c6d4e0;border-radius:6px;background:white;padding:9px 10px;max-width:100%;color:var(--tp-ink);font:inherit;margin:4px 8px 8px 0}body.tp-legacy label{font-weight:650;margin-right:4px}body.tp-legacy button,body.tp-legacy input[type=button],body.tp-legacy input[type=submit]{border:1px solid #26465f;background:#26465f;border-radius:6px;color:white;padding:9px 13px;font:inherit;font-weight:650;cursor:pointer;margin:4px 6px 8px 0}body.tp-legacy button:hover,body.tp-legacy input[type=button]:hover{background:#375d7d}body.tp-legacy a:not(.tp-brand):not(.tp-sidebar a):not(.button){color:#245d87}body.tp-legacy .footer,body.tp-legacy .float-child,body.tp-legacy .content,body.tp-legacy .grid-child{background:#fff;border:1px solid var(--tp-line);border-radius:9px;padding:15px;margin-top:8px}body.tp-legacy .float-container{padding:8px}body.tp-legacy .float-container::after{content:"";display:block;clear:both}body.tp-legacy .float-child{overflow-wrap:anywhere}body.tp-legacy img:not(.tp-brand img){max-width:100%;height:auto}body.tp-legacy .sidenav{background:transparent}body.tp-legacy .button{background:#2c5272;border-radius:6px;box-shadow:none}body.tp-legacy :focus-visible{outline:3px solid #91b6df;outline-offset:2px}
+          body.tp-cheat{--accent:#bb352b;--accent-strong:#a42c23;--accent-soft:#bb352b12;--bg:var(--tp-paper);--surface-dark:var(--tp-navy);--text:var(--tp-ink)}.tp-cheat .app-shell{min-height:auto}.tp-cheat .navbar{position:relative;top:auto;z-index:1;box-shadow:none;border-radius:10px;background:var(--tp-navy-2);padding:16px 20px}.tp-cheat .page-shell{padding:20px 0}.tp-cheat .container{max-width:1400px}.tp-cheat .card{box-shadow:0 2px 8px #172b400a;border:1px solid var(--tp-line)}
+          @media(max-width:900px){:root{--tp-side:205px}body.tp-portal{padding-left:calc(var(--tp-side) + 18px)!important;padding-right:18px!important}.tp-sidebar a{font-size:12px}.tp-cheat .grid{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}}
+          @media(max-width:680px){body.tp-portal{padding:16px!important}.tp-topbar{position:static;height:auto;min-height:58px;margin:-16px -16px 0;padding:12px 16px}.tp-breadcrumb{display:none}.tp-sidebar{position:static;display:flex;align-items:center;gap:5px;overflow-x:auto;width:auto;margin:0 -16px 20px;padding:10px 12px;white-space:nowrap}.tp-sidebar .tp-group{display:none}.tp-sidebar a{flex:0 0 auto;padding:9px 11px}.tp-pagehead h1{font-size:23px}.tp-dashboard .tp-hero{padding:22px}.tp-hero h1{font-size:25px}.tp-cards{grid-template-columns:1fr}.tp-cheat .navbar{align-items:flex-start;flex-direction:column;gap:12px}.tp-cheat .grid{grid-template-columns:1fr}.tp-legacy .float-child,.tp-legacy .sidenav,.tp-legacy .grid-parent{float:none;width:100%}.tp-legacy .cheat-sheet-body{padding-left:8px;margin-left:0}.tp-legacy .accident-text,.tp-legacy .accident-text-double{padding-left:8px;margin-left:0}}
+          @media(prefers-reduced-motion:reduce){.tp-card{transition:none}}
+          '''
+          
+          def digest(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+          def esc(v): return html.escape(v, quote=True)
+          def prefix_for(rel): return '../' * (len(Path(rel).parts)-1)
+          def chrome(rel):
+              prefix=prefix_for(rel)
+              active=next((m for m in MODULES if m[2]==rel), None)
+              title=active[1] if active else 'Operations resource'
+              out=['<div class="tp-chrome"><header class="tp-topbar"><a class="tp-brand" href="'+prefix+'index.html"><img src="'+prefix+'legacy/ui/transit-pros-logo.png" alt=""><span>TRANSIT PROS<small>Operations portal</small></span></a><span class="tp-breadcrumb">Operations / '+esc(title)+'</span></header><nav class="tp-sidebar" aria-label="Portal navigation">']
+              current=None
+              for group,label,target,_,_ in MODULES:
+                  if group!=current:
+                      out.append('<div class="tp-group">'+esc(group)+'</div>');current=group
+                  out.append('<a href="'+prefix+esc(target)+'"'+(' aria-current="page"' if target==rel else '')+'>'+esc(label)+'</a>')
+              out.append('</nav></div>')
+              return ''.join(out)
+          
+          def heading(rel):
+              m=next((m for m in MODULES if m[2]==rel), None)
+              if not m:return ''
+              return '<section class="tp-pagehead"><p class="tp-kicker">'+esc(m[0])+'</p><h1>'+esc(m[1])+'</h1><p>'+esc(m[4])+'</p></section>'
+          
+          def decorate(original,rel,kind):
+              prefix=prefix_for(rel)
+              # Preserve all original DOM elements and event handlers except the replaced navigation.
+              nav_pattern=r'<div\b[^>]*class=["\']topnav["\'][^>]*>.*?</div\s*>'
+              def remove_known_nav(match):
+                  existing=re.findall(r'href=["\']([^"\']+)',match.group(),re.I)
+                  known={Path(m[2]).name for m in MODULES if m[2].startswith('legacy/')}
+                  return '' if all(x in known for x in existing) else match.group()
+              if kind=='legacy': original=re.sub(nav_pattern,remove_known_nav,original,flags=re.I|re.S)
+              # Normalize browser paths in HTML attributes only (Windows-style links in old SOP pages).
+              original=re.sub(r'((?:href|src)=["\'])([^"\']+)(["\'])',lambda m:m[1]+m[2].replace('\\','/')+m[3] if '\\' in m[2] and not re.match(r'^[a-z]+:',m[2],re.I) else m.group(),original,flags=re.I)
+              style='<link rel="stylesheet" href="'+prefix+'assets/portal.css">'
+              # The old home page has an extra closing head; place our stylesheet after original styles.
+              body_match=re.search(r'<body\b[^>]*>',original,re.I)
+              if not body_match: raise ValueError(f'No body tag: {rel}')
+              tag=body_match.group()
+              if re.search(r'\bclass\s*=',tag,re.I):
+                  tag=re.sub(r'(\bclass\s*=\s*["\'])([^"\']*)(["\'])',lambda m:m[1]+m[2]+' tp-portal tp-'+kind+m[3],tag,count=1,flags=re.I)
+              else: tag=tag[:-1]+' class="tp-portal tp-'+kind+'">'
+              return original[:body_match.start()]+style+tag+chrome(rel)+heading(rel)+original[body_match.end():]
+          
+          def dashboard():
+              sections=[]
+              for group in dict.fromkeys(m[0] for m in MODULES if m[0]!='Overview'):
+                  cards=[]
+                  for m in MODULES:
+                      if m[0]!=group: continue
+                      cards.append('<a class="tp-card" href="'+esc(m[2])+'"><span class="tp-card-label">'+esc(m[3])+'</span><strong>'+esc(m[1])+'</strong><p>'+esc(m[4])+'</p><span class="tp-open">Open resource â†’</span></a>')
+                  sections.append('<section class="tp-section"><h2>'+esc(group)+'</h2><div class="tp-cards">'+''.join(cards)+'</div></section>')
+              return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Transit Pros | Operations Portal</title><link rel="stylesheet" href="assets/portal.css"></head><body class="tp-portal tp-home">'+chrome('index.html')+'''<main class="tp-dashboard"><section class="tp-hero"><span class="tp-kicker">Dispatch workspace</span><h1>Operations dashboard</h1><p>One workspace for your rate tools, dispatch verifications, specialty resources, client procedures and communication templates.</p></section><div class="tp-search"><label for="resource-search">Find a resource</label><input id="resource-search" type="search" placeholder="Search calculators, SOPs, templatesâ€¦" autocomplete="off"></div>'''+''.join(sections)+'''<p id="no-results" class="tp-empty" hidden>No matching resources. Try a different search.</p></main><script>const search=document.getElementById('resource-search');search.addEventListener('input',()=>{const q=search.value.trim().toLowerCase();let shown=0;document.querySelectorAll('.tp-section').forEach(s=>{let count=0;s.querySelectorAll('.tp-card').forEach(c=>{const match=c.textContent.toLowerCase().includes(q);c.hidden=!match;c.style.display=match?'':'none';if(match)count++});s.hidden=!count;s.style.display=count?'':'none';shown+=count});document.getElementById('no-results').hidden=shown>0});</script></body></html>'''
+          
+          def build(rate,cheat,out):
+              site=out/'site';src=out/'source'/'cheat';legacy=site/'legacy';csite=site/'cheat'
+              for p in (site,src):
+                  if p.exists(): shutil.rmtree(p)
+              legacy.mkdir(parents=True);csite.mkdir();src.mkdir(parents=True)
+              (site/'assets').mkdir();(site/'assets'/'portal.css').write_text(CSS,encoding='utf-8')
+              # Copy website resources locally, excluding the old plaintext browser-login implementation
+              # and the non-browser Python helper. No original repositories are modified.
+              copied=[];changed=[]
+              for p in sorted(rate.rglob('*')):
+                  if not p.is_file():continue
+                  rel=p.relative_to(rate)
+                  if '.git' in rel.parts or rel.as_posix() in {'index.html','login.js','emails.py'}:continue
+                  if rel.parts[0] not in {'SOPs','ui'} and p.suffix.lower() not in {'.html','.js','.css'}:continue
+                  dest=legacy/rel;dest.parent.mkdir(parents=True,exist_ok=True)
+                  if p.suffix.lower()=='.html':
+                      original=p.read_text(encoding='utf-8-sig');dest.write_text(decorate(original,'legacy/'+rel.as_posix(),'legacy'),encoding='utf-8');changed.append(rel.as_posix())
+                  else:
+                      shutil.copy2(p,dest)
+                      assert digest(p)==digest(dest),f'File changed: {rel}'
+                      copied.append({'path':'legacy/'+rel.as_posix(),'sha256':digest(dest)})
+              manifest=json.loads((cheat/'asset-manifest.json').read_text(encoding='utf-8'))
+              files=manifest['files']
+              def deployed_path(key): return files[key].removeprefix('/CheatSheetPage/').lstrip('/')
+              for p in sorted(cheat.rglob('*')):
+                  if not p.is_file():continue
+                  rel=p.relative_to(cheat)
+                  if '.git' in rel.parts or rel.as_posix() in {'index.html','asset-manifest.json'}:continue
+                  dest=csite/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(p,dest)
+                  assert digest(p)==digest(dest)
+                  copied.append({'path':'cheat/'+rel.as_posix(),'sha256':digest(dest)})
+              for kind in ('js','css'):
+                  path=deployed_path('main.'+kind)
+                  smap=json.loads((cheat/(path+'.map')).read_text(encoding='utf-8'))
+                  if not smap.get('sourcesContent'):raise ValueError('Missing deployed source map contents')
+                  for name,content in zip(smap['sources'],smap['sourcesContent']):
+                      if not content or 'node_modules' in name or name.startswith('../'):continue
+                      if name.startswith('webpack/') or name.startswith('/') or '..' in Path(name).parts:continue
+                      dest=src/'src'/name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_text(content,encoding='utf-8')
+              expected=['App.js','index.js','index.css','pages/Verifications.js','pages/RateCalculator.js','utils/dispatchRules.js','utils/dispatchIntelligence.js','utils/vinDecoder.js','utils/tpg.js']
+              for x in expected:
+                  if not (src/'src'/x).is_file():raise ValueError(f'Missing exact deployed source: {x}')
+              # Preserve the original production React bundle, rather than introduce rebuild differences.
+              # Relative URLs make it independent of the original GitHub Pages site.
+              original=(cheat/'index.html').read_text(encoding='utf-8').replace('/CheatSheetPage/','./')
+              (csite/'index.html').write_text(decorate(original,'cheat/index.html','cheat'),encoding='utf-8')
+              for key in ('main.js','main.css'):
+                  path=deployed_path(key);assert digest(cheat/path)==digest(csite/path)
+              (site/'index.html').write_text(dashboard(),encoding='utf-8')
+              (site/'.nojekyll').touch()
+              # Check all module destinations and local HTML references. Preserve pre-existing gaps in the
+              # report instead of silently substituting a different SOP or changing business logic.
+              for m in MODULES:
+                  if not (site/m[2]).is_file():raise ValueError('Missing module: '+m[2])
+              missing=[]
+              for p in site.rglob('*.html'):
+                  content=p.read_text(encoding='utf-8')
+                  for href in re.findall(r'(?:href|src)=["\']([^"\']+)',content,re.I):
+                      u=urlsplit(href)
+                      if u.scheme or u.netloc or not u.path or u.path.startswith('/'):continue
+                      target=p.parent/unquote(u.path)
+                      if not target.exists():missing.append({'page':p.relative_to(site).as_posix(),'reference':href})
+              report={'rate_snapshot':RATE_SHA,'cheat_snapshot':CHEAT_SHA,'native_modules':len(MODULES)-1,'copied_files':len(copied),'legacy_html_restyled':changed,'react_source_files':sorted(p.relative_to(src/'src').as_posix() for p in (src/'src').rglob('*') if p.is_file()),'asset_hashes':copied,'missing_local_references':missing,'excluded':['Original client-side login (not secure)','Non-browser emails.py helper','Experimental Node/SQLite backend (not used by deployed React app)'],'validation_scope':'File hashes, source-map completeness, and local link checks only. Interactive functional parity and secure authentication must be validated separately.'}
+              (out/'PORTAL-BUILD-REPORT.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+              (src/'README.md').write_text('# Cheat Sheet editable source\n\nRecovered directly from the exact deployed React JavaScript and CSS source maps. The production bundle in `site/cheat/static` is retained byte-for-byte for the initial integration; no business logic is rewritten.\n',encoding='utf-8')
+              print(json.dumps({k:v for k,v in report.items() if k!='asset_hashes'},indent=2))
+          
+          if __name__=='__main__':
+              p=argparse.ArgumentParser();p.add_argument('--rate',required=True,type=Path);p.add_argument('--cheat',required=True,type=Path);p.add_argument('--out',required=True,type=Path);a=p.parse_args();build(a.rate,a.cheat,a.out)
+          PYTHON_PORTAL
+          cat > "$RUNNER_TEMP/smoke.cjs" <<'JS_PORTAL'
+          // Compare existing deployed frontend workflows against the locally integrated portal.
+          const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const base = 'http://127.0.0.1:8765';
+          const outputIds = ['total-cost','ars-rate','negotiate','vendor-tips','over-tpg','oop-cost','dispatch-disc','add-cost','new-ars-rate','collect-oop','approved-funds','aaa-disclaimer','ars-disclaimer'];
+          async function visit(browser,path,fn){
+           const context=await browser.newContext();
+           try{const page=await context.newPage();await page.route('https://fonts.googleapis.com/**',r=>r.abort());await page.route('https://fonts.gstatic.com/**',r=>r.abort());page.on('dialog',d=>d.dismiss());
+           await page.goto(base+path,{waitUntil:'domcontentloaded'});return await fn(page);
+           }finally{await context.close();}
+          }
+          async function legacy(browser,path,input){return visit(browser,path,async p=>{
+           const errors=[];p.on('pageerror',e=>errors.push(e.message));
+           await p.selectOption('#client',input.client);await p.selectOption('#state','FL');await p.selectOption('#vehicle-type',input.vehicle);if(input.service)await p.selectOption('#service-type',input.service);await p.fill('#miles',String(input.miles));
+           await p.locator('button[onclick="calculate()"]').click();
+           const read=()=>p.evaluate(ids=>Object.fromEntries(ids.map(id=>{const e=document.getElementById(id);return [id,e?{text:e.textContent.trim(),display:e.style.display}:null]})),outputIds);
+           const calculated=await read();assert.ok(calculated['total-cost']?.text && !['0.00','NaN'].includes(calculated['total-cost'].text),'Calculator did not return a positive rate');
+           await p.fill('#quote',String(input.quote));await p.fill('#eta','45');await p.locator('#overage-check').click();const quoted=await read();
+           return {calculated,quoted,errors};
+           });}
+          async function cheat(browser,path){return visit(browser,path,async p=>{
+           await p.locator('#root .navbar__title').waitFor();
+           const tabs=await p.locator('#root .nav-button').allTextContents();
+           const initial=await p.locator('#root').innerText();
+           const fields=await p.locator('#root input,#root select,#root textarea').count();
+           await p.getByRole('button',{name:'Rate Calculator',exact:true}).click();
+           await p.locator('#root .container h2').filter({hasText:'Rate Calculator'}).waitFor();
+           const select=p.locator('#root select');await select.nth(0).selectOption('tow');await select.nth(1).selectOption('hd');
+           const number=p.locator('#root input[type=number]');await number.first().fill('35');
+           await p.getByRole('button',{name:/calculate/i}).click();
+           const calculated=await p.locator('#root').innerText();
+           return {tabs,initial,fields,calculated};
+           });}
+          (async()=>{const browser=await chromium.launch({headless:true});const checks=[];try{
+           await visit(browser,'/portal/index.html',async p=>{assert.equal(await p.locator('.tp-card').count(),12);await p.fill('#resource-search','calculator');assert.ok(await p.locator('.tp-card:visible').count()>0);assert.ok(await p.locator('.tp-card:visible').count()<12);await p.fill('#resource-search','nonsense-no-result');assert.equal(await p.locator('.tp-card:visible').count(),0);await p.locator('#no-results').waitFor({state:'visible'});});checks.push('Dashboard, module cards and search');
+           const cases=[
+           {page:'home.html',client:'other',vehicle:'ld',miles:12,quote:150},
+           {page:'home.html',client:'other',vehicle:'md',miles:35,quote:450},
+           {page:'home.html',client:'other',vehicle:'hd',miles:100,quote:1200},
+           {page:'home.html',client:'500',vehicle:'hd-rv',miles:42,quote:650},
+           {page:'home.html',client:'ars',vehicle:'md',miles:32,quote:480},
+           {page:'nontow.html',client:'other',vehicle:'hd',service:'winch',miles:0,quote:300},
+           {page:'nontow.html',client:'other',vehicle:'md',service:'jump',miles:0,quote:180},
+           {page:'nontow.html',client:'other',vehicle:'ld',service:'tires',miles:0,quote:175}
+           ];
+           for(const input of cases){const a=await legacy(browser,'/Rate-Calculator/'+input.page,input);const b=await legacy(browser,'/portal/legacy/'+input.page,input);assert.deepEqual(b,a,`Different behavior: ${JSON.stringify(input)}`);checks.push('Calculator parity: '+input.page+' / '+input.client+' / '+input.vehicle+' / '+(input.service||'tow')+' / '+input.miles+' mi');if(a.errors.length)checks.push('Existing baseline page error also present: '+a.errors.join('; '));}
+           const original=await cheat(browser,'/CheatSheetPage/index.html');const merged=await cheat(browser,'/portal/cheat/index.html');assert.deepEqual(merged,original,'React verification and rate calculator behavior changed');checks.push('React verification rendering, tabs and rate calculator parity');
+           await visit(browser,'/portal/index.html',async p=>{const links=await p.locator('.tp-sidebar a').evaluateAll(es=>es.map(e=>e.href));for(const link of links){const response=await p.request.get(link);assert.ok(response.ok(),`Module URL failed: ${link}`);}});checks.push('All portal navigation URLs');
+           fs.writeFileSync(process.env.PORTAL_SMOKE_REPORT||'PORTAL-SMOKE-REPORT.json',JSON.stringify({passed:true,checks,scope:'Representative browser cases; not exhaustive or live VIN/API/authentication testing.'},null,2));console.log(checks.join('\n'));
+           }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
+          JS_PORTAL
+      - name: Build the native portal
+        shell: bash
+        env:
+          REFRESH: ${{ inputs.refresh }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f site/index.html || "$REFRESH" == 'true' ]]; then
+            python3 "$RUNNER_TEMP/build_portal.py" --rate "$RUNNER_TEMP/Rate-Calculator" --cheat "$RUNNER_TEMP/CheatSheetPage" --out "$GITHUB_WORKSPACE"
+          else
+            echo 'Existing integrated site retained. Choose refresh explicitly to rebuild from original snapshots.'
+          fi
+          test -f site/index.html
+          test -f site/legacy/backend.js
+          test -f source/cheat/src/App.js
+          node --check site/legacy/backend.js
+          node --check site/legacy/test.js
+      - name: Install browser test dependency (runner only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/portal-tests" --no-audit --no-fund playwright@1.52.0
+          "$RUNNER_TEMP/portal-tests/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Compare original and merged application behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/portal-test-root"
+          ln -s "$RUNNER_TEMP/Rate-Calculator" "$RUNNER_TEMP/portal-test-root/Rate-Calculator"
+          ln -s "$RUNNER_TEMP/CheatSheetPage" "$RUNNER_TEMP/portal-test-root/CheatSheetPage"
+          ln -s "$GITHUB_WORKSPACE/site" "$RUNNER_TEMP/portal-test-root/portal"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/portal-test-root" > "$RUNNER_TEMP/portal-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/portal/index.html >/dev/null && break; sleep 1; done
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/portal-tests/node_modules/playwright" PORTAL_SMOKE_REPORT="$GITHUB_WORKSPACE/PORTAL-SMOKE-REPORT.json" node "$RUNNER_TEMP/smoke.cjs"
+      - name: Save generated portal and validation reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: TP-Operations-Portal
+          path: |
+            site/
+            source/
+            PORTAL-BUILD-REPORT.json
+            PORTAL-SMOKE-REPORT.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Commit generated files to the NEW repository only
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_REPOSITORY,,}" == 'adrielg00/tp-operations-portal' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/main' ]]
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- site source PORTAL-BUILD-REPORT.json PORTAL-SMOKE-REPORT.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Build integrated Transit Pros Operations Portal from verified snapshots'
+            git push origin HEAD:refs/heads/main
+          fi
+      - name: Configure Pages (only when explicitly requested)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+        uses: actions/configure-pages@v5
+      - name: Upload the integrated site for Pages
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the NEW portal only
+        id: deployment
+        uses: actions/deploy-pages@v4
