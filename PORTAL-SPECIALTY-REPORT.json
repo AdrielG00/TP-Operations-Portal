@@ -1,0 +1,1 @@
+{"passed":true,"checks":["Mileage boundaries and surplus thresholds","15 percent backup tolerance and vendor selection","Client and internal quote separation","Required quote information","VCR verified handoff","ERS files unchanged"],"scope":"Representative automated tests; no live payments, external vendor availability verification or authentication."}

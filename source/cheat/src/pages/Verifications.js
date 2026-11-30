@@ -489,6 +489,14 @@ export default function Verifications({ setTab }) {
     } catch { setCopyStatus("Unable to transfer verification data. Use manual quote entry."); }
   };
 
+  const sendToSpecialty = () => {
+    if (!form.vehicleType || !["tow", "split-tow"].includes(form.serviceType) || !(form.liveTPG > 0) || !Number.isFinite(form.liveTPG) || form.miles === "" || !Number.isFinite(Number(form.miles)) || Number(form.miles) < 0) return;
+    try {
+      sessionStorage.setItem("tp.portal.specialty.v1", JSON.stringify({version: 1, createdAt: Date.now(), vehicleType: form.vehicleType, serviceType: form.serviceType, miles: Number(form.miles), tpg: form.liveTPG, equipment: form.dispatchType}));
+      window.location.assign("../specialty.html?verification=1");
+    } catch { setCopyStatus("Unable to transfer VCR data. Open Specialty Workspace for manual pricing."); }
+  };
+
   const copyScript = async () => {
     try {
       await navigator.clipboard.writeText(form.script);
@@ -1020,6 +1028,7 @@ export default function Verifications({ setTab }) {
           <button type="button" onClick={sendToQuote} disabled={!form.vehicleType || !form.serviceType || !(form.liveTPG > 0) || (!["winch", "tire", "jump"].includes(form.serviceType) && (form.miles === "" || !Number.isFinite(Number(form.miles)) || Number(form.miles) < 0))}>
             Continue to Quote &amp; Coverage
           </button>
+          <button type="button" onClick={sendToSpecialty} disabled={!form.vehicleType || !["tow", "split-tow"].includes(form.serviceType) || !(form.liveTPG > 0) || form.miles === "" || !Number.isFinite(Number(form.miles)) || Number(form.miles) < 0}>Continue to Specialty Quote</button>
           {copyStatus && <span className="helper-text">{copyStatus}</span>}
         </div>
       </section>
