@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "checks": [
+    "18 canonical TPG cases",
+    "14 quote workflows: TPG, quote variance and approved profit targets",
+    "Verified TPG handoff, locked inputs, coverage changes and manual reset",
+    "Non-tow verification handoff",
+    "React standalone calculator uses canonical engine and jump service",
+    "Manual specialty and labor adjustments, invalid inputs",
+    "All existing portal navigation destinations",
+    "Profit target, TPG tolerance, readiness gate and invalidation",
+    "Separate workspace landing pages"
+  ],
+  "scope": "Representative coverage and TPG cases, browser workflow checks, not exhaustive or live VIN API/authentication testing."
+}

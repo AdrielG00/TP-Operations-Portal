@@ -13,11 +13,13 @@ export default function RateCalculator() {
   const isTravelTrailer = vehicleType === "travel-trailer";
 
   useEffect(() => {
-    const stored = JSON.parse(localStorage.getItem("verificationData"));
+    let stored;
+    try { stored = JSON.parse(localStorage.getItem("verificationData")); } catch { stored = null; }
 
     if (stored) {
-      if (stored.vehicleType) setVehicleType(stored.vehicleType);
-      if (stored.miles) setMiles(stored.miles);
+      if (stored.vehicleType) setVehicleType(["tractor", "semi-trailer"].includes(stored.vehicleType) ? "truck-or-trailer-only" : stored.vehicleType);
+      if (stored.serviceType) setServiceType(stored.serviceType);
+      if (stored.miles !== undefined && stored.miles !== null) setMiles(stored.miles);
       if (stored.verificationTPG) setTpg(stored.verificationTPG);
       if (stored.hitchType) setHitchType(stored.hitchType);
       if (stored.length) setLength(stored.length);
@@ -54,6 +56,7 @@ export default function RateCalculator() {
           <option value="split-tow">Split Tow</option>
           <option value="winch">Winch</option>
           <option value="tire">Tire</option>
+          <option value="jump">Jump Start</option>
         </select>
 
         <label>Vehicle Type</label>

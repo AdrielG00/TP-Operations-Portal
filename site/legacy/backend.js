@@ -24,10 +24,11 @@ function calculate() {
   let addTotal = 0;
 
 
+  arsTotal = 0;
   if (client === "ars") {
     switch (vehicleType) {
       case "ld":
-        total = miles * 3 + 50;
+
         arsTotal = 0;
         break;
       case "md":
@@ -181,7 +182,7 @@ function calculate() {
         if (state === "WY") {
           arsTotal = miles * 5.5 + 250;
         }
-        total = miles * 4.5 + 125;
+
         break;
       case "hd":
         if (state === "AK") {
@@ -334,7 +335,7 @@ function calculate() {
         if (state === "WY") {
           arsTotal = miles * 8.25 + 440;
         }
-        total = miles * 5.5 + 150;
+
         break;
       case "md-rv":
         if (state === "AK") {
@@ -487,7 +488,7 @@ function calculate() {
         if (state === "WY") {
           arsTotal = miles * 5.5 + 280;
         }
-        total = miles * 5 + 250;
+
         break;
       case "hd-rv":
         if (state === "AK") {
@@ -640,7 +641,7 @@ function calculate() {
         if (state === "WY") {
           arsTotal = miles * 8.25 + 450;
         }
-        total = miles * 7 + 250;
+
         break;
       case "diesel-pusher-rv":
         if (state === "AK") {
@@ -793,13 +794,13 @@ function calculate() {
         if (state === "WY") {
           arsTotal = miles * 8.50 + 605;
         }
-        total = miles * 7 + 350;
+
         break;
       case "semi-combination": //fix this as well
         if (state !== "") {
           arsTotal = 0;
         }
-        total = miles * 7.5 + 250;
+
         break;
       case "truck-or-trailer-only": // finish this as well
         if (state === "AK") {
@@ -952,12 +953,12 @@ function calculate() {
         if (state === "WY") {
           arsTotal = miles * 8.25 + 440;
         }
-        total = miles * 5.5 + 150;
+
         break;
       default:
         break;
     }
-    total = total.toFixed(2);
+    total = window.TPQuotePricing.current().toFixed(2);
     arsTotal = arsTotal.toFixed(2);
     dispatch = `*Dispatching*<br>
     Make the initial offer & negotiate!<br>
@@ -977,35 +978,7 @@ function calculate() {
     document.getElementById("ars-rate").innerHTML = arsTotal;
   }
   else {
-    switch (vehicleType) {
-      case "ld":
-        total = miles * 3 + 50;
-        break;
-      case "md":
-        total = miles * 4.5 + 125;
-        break;
-      case "hd":
-        total = miles * 5.5 + 150;
-        break;
-      case "md-rv":
-        total = miles * 5 + 250;
-        break;
-      case "hd-rv":
-        total = miles * 7 + 250;
-        break;
-      case "diesel-pusher-rv":
-        total = miles * 7 + 350;
-        break;
-      case "semi-combination":
-        total = miles * 7.5 + 250;
-        break;
-      case "truck-or-trailer-only":
-        total = miles * 5.5 + 150;
-        break;
-      default:
-        break;
-    }
-    total = total.toFixed(2);
+    total = window.TPQuotePricing.current().toFixed(2);
     dispatch = `Dispatching<br>
           	Make the initial offer & negotiate!<br>
           	"The job pays $${total}, how soon can we have this done?"<br>
@@ -1032,9 +1005,9 @@ function getAdditionalFunds() {
   let addTotal2 = 0;
 
 
-  if (arsTotal - quote < 150) {
+  if (arsTotal - quote < window.TPPolicy.target()) {
     document.getElementById("add-cost").style.color = "red";
-    addTotal2 = quote - arsTotal + 150;
+    addTotal2 = quote - arsTotal + window.TPPolicy.target();
     newArsRate = addTotal2 + parseFloat(arsTotal);
     addTotal = `$${addTotal2.toFixed(2)}`;
     oopCost = "0.00";
@@ -1084,9 +1057,9 @@ function getOOPFunds() {
   let addTotal3 = 0;
 
 
-  if (500 - quote < 200) {
+  if (500 - quote < window.TPPolicy.target()) {
     document.getElementById("oop-cost").style.color = "red";
-    addCost = quote - 500 + 200;
+    addCost = quote - 500 + window.TPPolicy.target();
     ccFee = addCost * .035;
     addTotal3 = addCost + ccFee;
     oopCost = `$` + `${addTotal3.toFixed(2)}`;
@@ -1121,9 +1094,9 @@ function get2POFunds() {
   let addTotal3 = 0;
 
 
-  if (1000 - quote < 200) {
+  if (1000 - quote < window.TPPolicy.target()) {
     document.getElementById("oop-cost").style.color = "red";
-    addCost = quote - 1000 + 200;
+    addCost = quote - 1000 + window.TPPolicy.target();
     ccFee = addCost * .035;
     addTotal3 = addCost + ccFee;
     oopCost = `$` + `${addTotal3.toFixed(2)}`;
@@ -1159,40 +1132,41 @@ function get100MileOverage() {
   const vehicleType = document.getElementById("vehicle-type").value;
   const eta = document.getElementById("eta").value;
   let addTotal3 = 0;
+  let mileageCharge = 0;
   let overage = miles - 100;
 
 
   if (miles > 100) {
     switch (vehicleType) {
       case "ld":
-        total = overage * 6;
+        mileageCharge = overage * 6;
         break;
       case "md":
-        total = overage * 7;
+        mileageCharge = overage * 7;
         break;
       case "hd":
-        total = overage * 8;
+        mileageCharge = overage * 8;
         break;
       case "md-rv":
-        total = overage * 7;
+        mileageCharge = overage * 7;
         break;
       case "hd-rv":
-        total = overage * 8;
+        mileageCharge = overage * 8;
         break;
       case "diesel-pusher-rv":
-        total = overage * 8;
+        mileageCharge = overage * 8;
         break;
       case "semi-combination":
-        total = overage * 8;
+        mileageCharge = overage * 8;
         break;
       case "truck-or-trailer-only":
-        total = overage * 8;
+        mileageCharge = overage * 8;
     break;
       default:
         break;
     }
 
-    addCost = total;
+    addCost = mileageCharge;
     ccFee = addCost * .035;
     addTotal3 = addCost + ccFee;
     oopCost = `$` + `${addTotal3.toFixed(2)}`;
@@ -1225,40 +1199,41 @@ function get200MileOverage() {
   const vehicleType = document.getElementById("vehicle-type").value;
   const eta = document.getElementById("eta").value;
   let addTotal3 = 0;
+  let mileageCharge = 0;
   let overage = miles - 200;
 
 
   if (miles > 200) {
     switch (vehicleType) {
       case "ld":
-        total = overage * 6;
+        mileageCharge = overage * 6;
         break;
       case "md":
-        total = overage * 7;
+        mileageCharge = overage * 7;
         break;
       case "hd":
-        total = overage * 8;
+        mileageCharge = overage * 8;
         break;
       case "md-rv":
-        total = overage * 7;
+        mileageCharge = overage * 7;
         break;
       case "hd-rv":
-        total = overage * 8;
+        mileageCharge = overage * 8;
         break;
       case "diesel-pusher-rv":
-        total = overage * 8;
+        mileageCharge = overage * 8;
         break;
       case "semi-combination":
-        total = overage * 8;
+        mileageCharge = overage * 8;
         break;
       case "truck-or-trailer-only":
-        total = overage * 8;
+        mileageCharge = overage * 8;
     break;
       default:
         break;
     }
 
-    addCost = total;
+    addCost = mileageCharge;
     ccFee = addCost * .035;
     addTotal3 = addCost + ccFee;
     oopCost = `$` + `${addTotal3.toFixed(2)}`;
@@ -1302,7 +1277,7 @@ function collectedOOP() {
   document.getElementById("oop-notes").innerHTML = oopCollectedNotes;
   document.getElementById("aaa-disclaimer").style.display = "";
 }
-  if (client === "100-Mile" || "200-Mile")
+  else if (client === "100-Mile" || client === "200-Mile")
     {
   profit = totalCollected - quote;
   profitMargin = profit.toFixed(2);
@@ -1353,7 +1328,7 @@ function overages() {
       document.getElementById("oop-cost").style.color = "black";
       document.getElementById("add-cost").innerHTML = addTotal;
       document.getElementById("add-cost").style.color = "black";
-      dispatchDisclaimer = `If you are over TPG - Make sure you get quote approval from a Team Lead or Management.  If not, Make sure to verbally state your disclaimer and send it along with the email.<br><br>*Confirm all in cost, equipment and all logistics and properly notate the move. <br><br> 
+      dispatchDisclaimer = `Quotes more than 10% above TPG require Team Lead or Management approval. Confirm applicable approvals before dispatch.<br><br>*Confirm all in cost, equipment and all logistics and properly notate the move. <br><br> 
       We are dispatching this unit for tow for $${quote} including all taxes and fees with an ETA of ${eta} minutes as discussed. If anything is other than described, additional services requested or any changes that would affect cost, please make sure to call 877-390-7673 for prior approval. <br>
   *Pre-approval is required for all requests - do NOT proceed with any additional services without Transit Pros authorization.  <br> 
   *On completion, please e-sign our invoice or submit an invoice to ersinvoice@transitpros.com along with a completed condition report and photos of any damages for prompt payment processing.<br> 

@@ -1,0 +1,1 @@
+export { getTPG } from "./tpg";

@@ -9,6 +9,9 @@
 
 </style>
 
+<script src="../assets/tpg-engine.js"></script>
+<script src="../assets/quote-pricing.js" defer></script>
+<script src="../assets/dispatch-policy.js" defer></script>
 <script src="test.js"></script>
 <link rel="stylesheet" href="ui/stylesheet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,7 +19,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300&display=swap" rel="stylesheet">
 </head>
 
-<link rel="stylesheet" href="../assets/portal.css"><body class="tp-portal tp-legacy"><div class="tp-chrome"><header class="tp-topbar"><a class="tp-brand" href="../index.html"><img src="../legacy/ui/transit-pros-logo.png" alt=""><span>TRANSIT PROS<small>Operations portal</small></span></a><span class="tp-breadcrumb">Operations / Non-Tow Services</span></header><nav class="tp-sidebar" aria-label="Portal navigation"><div class="tp-group">Overview</div><a href="../index.html">Dashboard</a><div class="tp-group">Dispatch tools</div><a href="../legacy/home.html">Rate Calculator</a><a href="../cheat/index.html">Cheat Sheet</a><a href="../legacy/nontow.html" aria-current="page">Non-Tow Services</a><a href="../legacy/accidents.html">Accident Scene</a><a href="../legacy/spc.html">Specialty</a><div class="tp-group">Communication</div><a href="../legacy/email.html">Email Updates</a><a href="../legacy/email-rqst.html">ERS Templates</a><a href="../legacy/inquiries.html">Inquiries</a><div class="tp-group">Resources</div><a href="../legacy/clients.html">Client SOPs</a><a href="../legacy/help.html">FAQ / Common Issues</a><a href="../legacy/ersdirectory.html">ERS Directory</a><a href="../legacy/rc-help.html">Calculator Help</a></nav></div><section class="tp-pagehead"><p class="tp-kicker">Dispatch tools</p><h1>Non-Tow Services</h1><p>Non-tow service workflow and pricing.</p></section>
+<link rel="stylesheet" href="../assets/portal.css"><body class="tp-portal tp-legacy"><div class="tp-chrome"><header class="tp-topbar"><a class="tp-brand" href="../index.html"><img src="../legacy/ui/transit-pros-logo.png" alt=""><span>TRANSIT PROS<small>Operations portal</small></span></a><span class="tp-breadcrumb">Operations / Non-Tow Services</span></header><nav class="tp-sidebar" aria-label="Portal navigation"><div class="tp-group">Overview</div><a href="../index.html">Dashboard</a><div class="tp-group">Dispatch tools</div><a href="../legacy/home.html">Rate Calculator</a><a href="../cheat/index.html">VCR</a><a href="../legacy/nontow.html" aria-current="page">Non-Tow Services</a><a href="../legacy/accidents.html">Accident Scene</a><a href="../legacy/spc.html">Specialty</a><div class="tp-group">Communication</div><a href="../legacy/email.html">Email Updates</a><a href="../legacy/email-rqst.html">ERS Templates</a><a href="../legacy/inquiries.html">Inquiries</a><div class="tp-group">Resources</div><a href="../legacy/clients.html">Client SOPs</a><a href="../legacy/help.html">FAQ / Common Issues</a><a href="../legacy/ersdirectory.html">ERS Directory</a><a href="../legacy/rc-help.html">Calculator Help</a></nav></div><section class="tp-pagehead"><p class="tp-kicker">Dispatch tools</p><h1>Non-Tow Services</h1><p>Non-tow service workflow and pricing.</p></section>
   
   
 
@@ -103,7 +106,8 @@
   </select>
   <label for="miles">Miles:</label>
   <input type="number" id="miles" placeholder="Enter miles">
-  <button onclick="calculate()">Calculate</button>
+  <section class="tp-pricing-controls" aria-label="TPG inputs"><div id="tp-import-summary" hidden><strong>Verified TPG from VCR</strong><p id="tp-import-details"></p><button type="button" id="tp-clear-verification">Switch to manual TPG</button></div><p id="tp-pricing-status" role="status">TPG source: VCR pricing engine.</p><p id="tp-coverage-warning" role="status" hidden></p></section>
+<button onclick="calculate()">Calculate</button>
   <button onclick="window.location.reload();">Reset</button>
   <button onclick="window.location.href='rc-help.html';">How to use</button>
 
@@ -163,7 +167,7 @@
   </div>
 
 
-  <div class="disc" id="disclaimer"></div>
+  <section id="tp-policy" class="tp-pricing-controls" aria-live="polite"><h2>Quote financials &amp; dispatch readiness</h2><p id="tp-policy-summary">Enter a vendor quote and ETA, then select Next Step.</p><div id="tp-policy-financials"></div><div id="tp-policy-checks"></div><p id="tp-policy-lock" role="status">Final dispatch output locked</p><button type="button" id="tp-policy-release" disabled>Unlock final dispatch output</button><pre id="tp-policy-output" hidden></pre></section><div class="disc" id="disclaimer"></div>
 
 
 

@@ -49,7 +49,7 @@ export function getTPG(vehicleType, miles, options = {}) {
         base = 150;
         break;
     }
-  } else if (serviceType === "tire") {
+  } else if (serviceType === "tire" || serviceType === "jump") {
     base = 150;
   } else {
     switch (effectiveVehicleType) {
@@ -82,12 +82,12 @@ export function getTPG(vehicleType, miles, options = {}) {
     }
   }
 
-  if ((serviceType === "split-tow" || isSplitTow) && serviceType !== "winch" && serviceType !== "tire") {
+  if ((serviceType === "split-tow" || isSplitTow) && serviceType !== "winch" && serviceType !== "tire" && serviceType !== "jump") {
     const hdBase = miles * 5.5 + 150;
     base = hdBase * 2;
   }
 
-  if (specialty && serviceType !== "winch" && serviceType !== "tire") {
+  if (specialty && serviceType !== "winch" && serviceType !== "tire" && serviceType !== "jump") {
     base = base * 1.65;
   }
 

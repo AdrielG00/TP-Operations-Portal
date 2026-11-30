@@ -17,7 +17,7 @@ export default function App() {
       <header className="navbar" aria-label="Primary navigation">
         <div className="navbar__brand">
           <span className="navbar__eyebrow">Dispatch Tools</span>
-          <h1 className="navbar__title">Cheat Sheet</h1>
+          <h1 className="navbar__title">VCR</h1>
         </div>
 
         <nav className="navbar__actions">

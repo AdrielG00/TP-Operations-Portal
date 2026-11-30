@@ -469,10 +469,25 @@ export default function Verifications({ setTab }) {
         miles: form.miles,
         hitchType: form.hitchType,
         length: form.length,
+        serviceType: form.serviceType,
         verificationTPG: form.liveTPG
       })
     );
-  }, [form.liveTPG, form.miles, form.vehicleType, form.hitchType, form.length]);
+  }, [form.liveTPG, form.miles, form.vehicleType, form.hitchType, form.length, form.serviceType]);
+
+  const sendToQuote = () => {
+    if (!form.vehicleType || !form.serviceType || !Number.isFinite(form.liveTPG) || form.liveTPG <= 0) return;
+    const nonTow = ["winch", "tire", "jump"].includes(form.serviceType);
+    if (!nonTow && (form.miles === "" || !Number.isFinite(Number(form.miles)) || Number(form.miles) < 0)) return;
+    try {
+      sessionStorage.setItem("tp.portal.quote.v2", JSON.stringify({
+        version: 2, createdAt: Date.now(), vehicleType: form.vehicleType, serviceType: form.serviceType,
+        miles: nonTow ? 0 : Number(form.miles), hitchType: form.hitchType, length: form.length,
+        tpg: form.liveTPG, equipment: form.dispatchType, breakdown: form.tpgBreakdown
+      }));
+      window.location.assign(nonTow ? "../legacy/nontow.html?verification=1" : "../legacy/home.html?verification=1");
+    } catch { setCopyStatus("Unable to transfer verification data. Use manual quote entry."); }
+  };
 
   const copyScript = async () => {
     try {
@@ -997,10 +1012,13 @@ export default function Verifications({ setTab }) {
 
         <div className="action-row">
           <button type="button" onClick={copyScript}>
-            Copy Dispatch Script
+            Copy Verification Notes
           </button>
           <button type="button" className="button-secondary" onClick={() => setTab("rate")}>
             Open Rate Calculator
+          </button>
+          <button type="button" onClick={sendToQuote} disabled={!form.vehicleType || !form.serviceType || !(form.liveTPG > 0) || (!["winch", "tire", "jump"].includes(form.serviceType) && (form.miles === "" || !Number.isFinite(Number(form.miles)) || Number(form.miles) < 0))}>
+            Continue to Quote &amp; Coverage
           </button>
           {copyStatus && <span className="helper-text">{copyStatus}</span>}
         </div>
@@ -1010,7 +1028,7 @@ export default function Verifications({ setTab }) {
         <div className="section-heading">
           <div>
             <p className="section-eyebrow">Live output</p>
-            <h2>Dispatch Script</h2>
+            <h2>Verification Notes</h2>
           </div>
           <div className="summary-stack">
             <span className="summary-chip">TPG ${form.liveTPG}</span>
