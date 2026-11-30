@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "checks": [
+    "Dashboard, module cards and search",
+    "Calculator parity: home.html / other / ld / tow / 12 mi",
+    "Calculator parity: home.html / other / md / tow / 35 mi",
+    "Calculator parity: home.html / other / hd / tow / 100 mi",
+    "Calculator parity: home.html / 500 / hd-rv / tow / 42 mi",
+    "Calculator parity: home.html / ars / md / tow / 32 mi",
+    "Calculator parity: nontow.html / other / hd / winch / 0 mi",
+    "Calculator parity: nontow.html / other / md / jump / 0 mi",
+    "Calculator parity: nontow.html / other / ld / tires / 0 mi",
+    "React verification rendering, tabs and rate calculator parity",
+    "All portal navigation URLs"
+  ],
+  "scope": "Representative browser cases; not exhaustive or live VIN/API/authentication testing."
+}

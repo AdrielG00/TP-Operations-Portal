@@ -1,0 +1,393 @@
+{
+  "rate_snapshot": "35c762e4cbbb070bffde2027c775566fe4faf528",
+  "cheat_snapshot": "a79e37608db2c6940ab1d4266faaec93dc20acac",
+  "native_modules": 12,
+  "copied_files": 88,
+  "legacy_html_restyled": [
+    "accidents.html",
+    "clients.html",
+    "email-rqst.html",
+    "email.html",
+    "ersdirectory.html",
+    "help.html",
+    "home copy.html",
+    "home.html",
+    "inquiries.html",
+    "nontow.html",
+    "rc-help.html",
+    "spc.html"
+  ],
+  "react_source_files": [
+    "App.js",
+    "index.css",
+    "index.js",
+    "pages/RateCalculator.js",
+    "pages/Verifications.js",
+    "reportWebVitals.js",
+    "utils/dispatchIntelligence.js",
+    "utils/dispatchRules.js",
+    "utils/tpg.js",
+    "utils/vinDecoder.js"
+  ],
+  "asset_hashes": [
+    {
+      "path": "legacy/SOPs/AAAACG.pdf",
+      "sha256": "bdfd99194287c29e052372ee42fd70893ff5b33df91f30f624526df0dd67d97d"
+    },
+    {
+      "path": "legacy/SOPs/ARS.pdf",
+      "sha256": "e74ae31e9a0fd6deaa5cfb413cba1353642bc896a4d8f49e52d3febeaaed5213"
+    },
+    {
+      "path": "legacy/SOPs/CAA.pdf",
+      "sha256": "2ae61e0d8a994701358aee72e42d047ea1cc6219844051e6ffdc51d88ff35bb2"
+    },
+    {
+      "path": "legacy/SOPs/CDCVendors.pdf",
+      "sha256": "ab52ac5ff9dfd96977526d0a5bce5a591d59419744d86253e61b848d72832313"
+    },
+    {
+      "path": "legacy/SOPs/CentralSOP.pdf",
+      "sha256": "5c7c458b9e783dca93036e3d35bbfab99f637de1da4faebac5be8c91128dd5f2"
+    },
+    {
+      "path": "legacy/SOPs/ClientCovTable.pdf",
+      "sha256": "007701b8d0124347f643baf47960c06b3245789beda3a27e0d5fdbd90d94f0e1"
+    },
+    {
+      "path": "legacy/SOPs/CopartSpecial.pdf",
+      "sha256": "6b3e01cefe30fb828c881a27846cf802fcc539d34428e46b58c4868f831068c5"
+    },
+    {
+      "path": "legacy/SOPs/CoreTransLLC.pdf",
+      "sha256": "6178de80e64f1b7acbb969c509b3918dda5c4d42526ec181121e82126eb0ea99"
+    },
+    {
+      "path": "legacy/SOPs/Crane.pdf",
+      "sha256": "d2f285924ee04620ec1471d7865da85d388782ad0a53ae093eb3b2284b1ed93e"
+    },
+    {
+      "path": "legacy/SOPs/DamageProtocol.pdf",
+      "sha256": "cf6e783a57d79d96f832982f5663abce6a505b01fe49726eb0e372707dabb895"
+    },
+    {
+      "path": "legacy/SOPs/Dispatch.pdf",
+      "sha256": "51863757236ed721aff9d91eda31b4278fc4f494d64db65a3ca3955f4dcf0f23"
+    },
+    {
+      "path": "legacy/SOPs/DryRun-Checklist.pdf",
+      "sha256": "39a1f061fe5e0f95c0078b4ac1a66c197427c83dae7775ee3bdf38eaa93fe850"
+    },
+    {
+      "path": "legacy/SOPs/Evans.pdf",
+      "sha256": "bea80d9894d69db446dbf5e5ff31d9e3d066f0da2cf92cdd9281d07898af6e65"
+    },
+    {
+      "path": "legacy/SOPs/GOA.pdf",
+      "sha256": "8125094ae503d9c6634888a966a242fbd3d20acdfd1caaa6ce92d8405067168e"
+    },
+    {
+      "path": "legacy/SOPs/GVWR.pdf",
+      "sha256": "8f01f70e661b93527fc69a42211dae56557de1e5d693f05cc68e20dd73c25892"
+    },
+    {
+      "path": "legacy/SOPs/HUBGroup.pdf",
+      "sha256": "c8b6d6716f66b7fa8da100e26632aa630d91b3c1914ec52c45f455b6f1228a63"
+    },
+    {
+      "path": "legacy/SOPs/Helios.pdf",
+      "sha256": "1c4ed4e040b2efc002a770ee30e8e9d4be0dcd39ba57a85eed1e3cc6ab736576"
+    },
+    {
+      "path": "legacy/SOPs/IBCallGuide.pdf",
+      "sha256": "c8f2692e7886425696a9b591ba8be7ce9372412926508ac2c5854f954072513e"
+    },
+    {
+      "path": "legacy/SOPs/IncomingERS.pdf",
+      "sha256": "016440a8471e22eb799a780bd80a81366874187b3b2564bb48037bab30eb6067"
+    },
+    {
+      "path": "legacy/SOPs/JRSchugel.pdf",
+      "sha256": "99f9e8cb4e5f4b5d54dfcd68ce28bb5d265499cc22e98f1b7db691bc4047a3c3"
+    },
+    {
+      "path": "legacy/SOPs/Kingbee.pdf",
+      "sha256": "2d7db17e4490062d567bf3ffba05e48acef096b552bac64f3a1a960bcef2e86f"
+    },
+    {
+      "path": "legacy/SOPs/Labor.pdf",
+      "sha256": "a88dcc00edbdb5a52bfdcb68826af3c7330321cb16d2f8f039b0d8cfb6270f03"
+    },
+    {
+      "path": "legacy/SOPs/LiabilityWaiver.pdf",
+      "sha256": "9db58f0a3a79e112321fce1ffce9b065912edc784beffd9bf1e9ff260359f2b5"
+    },
+    {
+      "path": "legacy/SOPs/MastersTransportation.pdf",
+      "sha256": "2d95b0c79ee753c6e2a0ad7199ec880d7136e14209ea6b51df0dd240a684b62c"
+    },
+    {
+      "path": "legacy/SOPs/MoveNotes.pdf",
+      "sha256": "b3215c7ac25c31c4ac23f73318d2defe8cdae546378bdd03788e74a78161a3c7"
+    },
+    {
+      "path": "legacy/SOPs/NGIC.pdf",
+      "sha256": "cf4ed61252cc84eae707575fe5c7ce785d58a1a78b2526e014386b6eee42e4ef"
+    },
+    {
+      "path": "legacy/SOPs/NPA_Travel_Trailer_Quoting_SOP.pdf",
+      "sha256": "a9f18f76b65efab4399bdf0f12b1291321f57092916861b65d2e0b1795c41390"
+    },
+    {
+      "path": "legacy/SOPs/Nationwide.pdf",
+      "sha256": "1c9f974fd5b79e4b0dd67da3beece9e245c0bdb0c70de77d27223c0d4de3f084"
+    },
+    {
+      "path": "legacy/SOPs/NoSSTA.pdf",
+      "sha256": "cd3730e91376c0b6cfb721f96075b4ced6c81b6152ab8a2f1ffd8b5efb005184"
+    },
+    {
+      "path": "legacy/SOPs/NothlandInsurance.pdf",
+      "sha256": "e61e89a596ab472a5854d101f542ab438d218c126c80f82ecf41ddc634b4cce7"
+    },
+    {
+      "path": "legacy/SOPs/OOIDA.pdf",
+      "sha256": "4a7bb3ec3adb275298b32ba74ea5cf7cab0276e0cb018702da3a19d97df0424e"
+    },
+    {
+      "path": "legacy/SOPs/QuotingClient.pdf",
+      "sha256": "d882858ebfc664530e2ca7328c4a2461647e02aeb150d184157465d0ee7420b0"
+    },
+    {
+      "path": "legacy/SOPs/Sentry.pdf",
+      "sha256": "6c7f48f811d0126503f8e110f67c514b0417cd3041446ee3daa9136a80aebdf9"
+    },
+    {
+      "path": "legacy/SOPs/SingleUse.pdf",
+      "sha256": "bb198b7bc5ce019caa235b00644edf741ea619bf8b3eb0567490791d9d5a81e8"
+    },
+    {
+      "path": "legacy/SOPs/SouthernSpecialtyFreight.pdf",
+      "sha256": "9ed8c2959a5684fa01723f56680929463889a096473e29c66382df72548b7d9d"
+    },
+    {
+      "path": "legacy/SOPs/SpecialtySOP.pdf",
+      "sha256": "0bc96536d2ee7b835cf11265d85559970f185d77d2469657e7ff855a62955d62"
+    },
+    {
+      "path": "legacy/SOPs/Step2Script.pdf",
+      "sha256": "284cfe342d5aba8784b91c7b3dd4f906cc1b52bd8baadf1745a20418b35d097c"
+    },
+    {
+      "path": "legacy/SOPs/TP-Equipment-Guide.pdf",
+      "sha256": "90f37197847329ec4946277ceebfb9c0cda4dfa32c8d307cd8e822a989f65654"
+    },
+    {
+      "path": "legacy/SOPs/Tracker.pdf",
+      "sha256": "861e1aa0638e26e94455d0f7bdee5727bb98d178ea4959bd297021eadcf4c678"
+    },
+    {
+      "path": "legacy/SOPs/TrainingGuide.pdf",
+      "sha256": "a59da63752c6286bc71e7f606186f2cb7651299c4d77d01d611748b2d2c49696"
+    },
+    {
+      "path": "legacy/SOPs/Transit_Pros_Copart_Repo.pdf",
+      "sha256": "5d81c2e8ddf98b3b79431caacdf96cd192ce3676cc8a4b0f9b6f4dd214adc882"
+    },
+    {
+      "path": "legacy/SOPs/Updike.pdf",
+      "sha256": "9ca4afe3ce95e5919f12f0a8d9650aa92a357c0b2181afa41eb9a4b38f140712"
+    },
+    {
+      "path": "legacy/SOPs/VCR.pdf",
+      "sha256": "af8136c7788d4d34b3dfbf683a5942658613227afd5263a6ce3fb7c8d324f831"
+    },
+    {
+      "path": "legacy/SOPs/VSF.pdf",
+      "sha256": "29d0b16b99c1be19cf5cc34dcd34eb2b3117577a921e779720912aa8f47cb7cc"
+    },
+    {
+      "path": "legacy/SOPs/VendorPay.pdf",
+      "sha256": "76f8b4259e8c5dbce6f6b4666ddd4ce7f6d1659c07a247fc42fc8c014c713628"
+    },
+    {
+      "path": "legacy/SOPs/Vendorcallflow.pdf",
+      "sha256": "a8fdd2b67efef8a15e26c1b35b3ee8fda18d3a070bdb2e396a85cd1f30be5b4b"
+    },
+    {
+      "path": "legacy/SOPs/copartrates.pdf",
+      "sha256": "afe104593ec4df93d8652ecf436134df0804fdcc17b12a2913223c94c7fe8fae"
+    },
+    {
+      "path": "legacy/SOPs/driveshaft.pdf",
+      "sha256": "00f3679aea06d1057710ec245c9cafb2ff6e1e256141ab33defe6fa391924d8c"
+    },
+    {
+      "path": "legacy/SOPs/progressive.pdf",
+      "sha256": "e6a45366f765e3658733f95e91f1405ec8d3713a4168d55eff193779a03eb733"
+    },
+    {
+      "path": "legacy/backend.js",
+      "sha256": "308dbb603d305373e8825459a61fc54863d80af00459dcd1908245a6f6b1e667"
+    },
+    {
+      "path": "legacy/styles.css",
+      "sha256": "33cc6c9b12ac871cab9e355dd51cafb82068a496527f257d68ab9ee4584e50b0"
+    },
+    {
+      "path": "legacy/test.js",
+      "sha256": "649f4b1bdb1e45f3960fe8d1574b799aae531336d9c2fab1b83dc1de7c59e7aa"
+    },
+    {
+      "path": "legacy/ui/INQ-completepaid.png",
+      "sha256": "d1694926a53a8ea608fe4198e2de94e7fcc98640ce113a746b84c49b59f44cc6"
+    },
+    {
+      "path": "legacy/ui/INQ-noinvoice1.png",
+      "sha256": "3ccdff6df700399412c82105b361a24ccdcbcbeccf0d7d82d41b9e6e9e8db1c2"
+    },
+    {
+      "path": "legacy/ui/INQ-noinvoice2.png",
+      "sha256": "bb639fd21b863552f41adf049089085bcf2d0f6339ec136d92f4ce547261608a"
+    },
+    {
+      "path": "legacy/ui/INQ-noinvoice3.png",
+      "sha256": "34e906a0102b8fa6e5a14be307f1d73478be24fb7b24e388d6390af98ed357ce"
+    },
+    {
+      "path": "legacy/ui/INQ-noinvoice4.png",
+      "sha256": "e63a462368a4238240a059f7e217ba10158b84e63e7519b23572f9e24ae67e97"
+    },
+    {
+      "path": "legacy/ui/INQ-vendorinvoiced.png",
+      "sha256": "75bdb127d073d2ed390862381b45a80493afa4e7092421979718952c7eac270e"
+    },
+    {
+      "path": "legacy/ui/INQ-vendorsigned.png",
+      "sha256": "6c347e23c9871597a6be0d45b773a06e7ef8fcd5b561d815f86aaafee129ca62"
+    },
+    {
+      "path": "legacy/ui/RC-AAA-Step1.png",
+      "sha256": "cf73eb46642d2609dcb6b64b630597172d6e5ba85d96237f6e6c30f87d4d75ec"
+    },
+    {
+      "path": "legacy/ui/RC-AAA-Step2.png",
+      "sha256": "72cc877f1b9c38a2d72f099b099f3e6b63bb29daaba7fb5c96930212012d30ea"
+    },
+    {
+      "path": "legacy/ui/RC-AAA-Step3.png",
+      "sha256": "fac3a4e0fcfcfcd0f7c5c0c1b28fdf14e83f853d67bd5a9fa4a64f2b591c4e99"
+    },
+    {
+      "path": "legacy/ui/RC-AAA-Step4.png",
+      "sha256": "f67e2fc65ea03b6552d90c00fccd76b10b1178bf93fc1439200df9ba6ca47d9a"
+    },
+    {
+      "path": "legacy/ui/RC-Other-Step1.png",
+      "sha256": "28f471ef845351cd4c16fb78e0eabe10d50fd20e142e2426f732c9424b786fc8"
+    },
+    {
+      "path": "legacy/ui/RC-Other-Step2.png",
+      "sha256": "4914b08cdfea787035cece4b001120129749a12eeb59e31cbc21f6e9f61bc23f"
+    },
+    {
+      "path": "legacy/ui/RC-Step1.png",
+      "sha256": "d7fdb066295a5dde0621cc36f865bb3e18df5d69d6cd986b8e542a63112c88c1"
+    },
+    {
+      "path": "legacy/ui/RC-Step2.png",
+      "sha256": "cf02eff59b06d9156cf365eda7ea7e9fef6d8cc4a88de14b9eba101f6dabe54b"
+    },
+    {
+      "path": "legacy/ui/RC-Step3.png",
+      "sha256": "ad310a326b73acc7fad4c13a08f9b42b5a3f1c6f098b32ed0515ebb1dc758043"
+    },
+    {
+      "path": "legacy/ui/RC-Step4.png",
+      "sha256": "6424b26eded2c429deeae72aa5f8806fa62ecba9f04e15bc82dcb70ffe34699b"
+    },
+    {
+      "path": "legacy/ui/RC-Step5.png",
+      "sha256": "5283a04f3864470d086a1a11535d8329e72088e3bc145599b64ff11cd63fcaf4"
+    },
+    {
+      "path": "legacy/ui/RC-Step6.png",
+      "sha256": "f361393915e912a5c9c940ea7a0df334d50519ea7edddba3887b375c90ccba07"
+    },
+    {
+      "path": "legacy/ui/RC-Step7.png",
+      "sha256": "a49e60b42a13b09c1ee4e8bd5b7e56bee0dbc9f3445c2e074681aa6362682c43"
+    },
+    {
+      "path": "legacy/ui/RC-Step8.png",
+      "sha256": "090120d62b13cb2f3f306dec1a01842f3e88718ef368d778a83798891a52d776"
+    },
+    {
+      "path": "legacy/ui/RC-Step9.png",
+      "sha256": "a5ac96d0689423ed4ca0a7bfcfb8bfb6bca206e975c9d678c5f29bfd54000d9b"
+    },
+    {
+      "path": "legacy/ui/invoiceuploaded.jpg",
+      "sha256": "547852cfea509d222b6c7b2782450b66ce8976271dbf27cff9b24e80c2368f47"
+    },
+    {
+      "path": "legacy/ui/movepaid.jpg",
+      "sha256": "6257a760b3828bd453a36ec6747211a6543e7b83b3f09d2520a0d0f95cc25c0a"
+    },
+    {
+      "path": "legacy/ui/stylesheet.css",
+      "sha256": "63e27b86ab433ccf75f31ff17efe60f96bdccb3d8532326e12f21ba792f41a7e"
+    },
+    {
+      "path": "legacy/ui/transit-pros-logo.png",
+      "sha256": "fba8f984d6c0fc80574a4b4c42450b86f239cb9a3af06b5d6c0caa2179f5d630"
+    },
+    {
+      "path": "cheat/favicon.ico",
+      "sha256": "3d10f7da6c603178340081668c4ac5b3ae9743ca9a262ab0fcd312fbb9f48bdd"
+    },
+    {
+      "path": "cheat/logo192.png",
+      "sha256": "c386396ec70db3608075b5fbfaac4ab1ccaa86ba05a68ab393ec551eb66c3e00"
+    },
+    {
+      "path": "cheat/logo512.png",
+      "sha256": "9ea4f4da7050c0cc408926f6a39c253624e9babb1d43c7977cd821445a60b461"
+    },
+    {
+      "path": "cheat/manifest.json",
+      "sha256": "50b3d8c3903af3f78d871b94557ab14f4e39ca192eaca3d2cfa863c867279a14"
+    },
+    {
+      "path": "cheat/robots.txt",
+      "sha256": "90d24bc3bf698ac1e173739502298ccca72adf1f564fab05f484b8c48d1cadd2"
+    },
+    {
+      "path": "cheat/static/css/main.3d00d7bb.css",
+      "sha256": "d7c8ebcfe921dec76cc211cbd12502eaa6c4daf6918885774ff0f089c7c7c5fb"
+    },
+    {
+      "path": "cheat/static/css/main.3d00d7bb.css.map",
+      "sha256": "2511522b292954f02dd04db8f6c7be3312f609608dba1ef62d2dd6ed3876edc5"
+    },
+    {
+      "path": "cheat/static/js/main.4e8c6ad2.js",
+      "sha256": "85b05428f59ee03f715c135279e121efbceb9ce6dbe3e98bfe7d6adbfe62081f"
+    },
+    {
+      "path": "cheat/static/js/main.4e8c6ad2.js.LICENSE.txt",
+      "sha256": "bc83aaff43d3ef9301331bbfeaacc4d2d8549dfc9029f786bd6abdd32363b020"
+    },
+    {
+      "path": "cheat/static/js/main.4e8c6ad2.js.map",
+      "sha256": "5400a12d076ec789c9f2275c469e5c2a49026ff9aa42a34f57ae05af6700a6b7"
+    }
+  ],
+  "missing_local_references": [],
+  "excluded": [
+    "Original client-side login (not secure)",
+    "Non-browser emails.py helper",
+    "Experimental Node/SQLite backend (not used by deployed React app)"
+  ],
+  "validation_scope": "File hashes, source-map completeness, and local link checks only. Interactive functional parity and secure authentication must be validated separately."
+}
