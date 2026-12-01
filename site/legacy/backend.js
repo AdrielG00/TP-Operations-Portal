@@ -1328,7 +1328,7 @@ function overages() {
       document.getElementById("oop-cost").style.color = "black";
       document.getElementById("add-cost").innerHTML = addTotal;
       document.getElementById("add-cost").style.color = "black";
-      dispatchDisclaimer = `Quotes more than 10% above TPG require Team Lead or Management approval. Confirm applicable approvals before dispatch.<br><br>*Confirm all in cost, equipment and all logistics and properly notate the move. <br><br> 
+      dispatchDisclaimer = `Quotes more than $200 above TPG require Team Lead or Management approval. Confirm applicable approvals before dispatch.<br><br>*Confirm all in cost, equipment and all logistics and properly notate the move. <br><br> 
       We are dispatching this unit for tow for $${quote} including all taxes and fees with an ETA of ${eta} minutes as discussed. If anything is other than described, additional services requested or any changes that would affect cost, please make sure to call 877-390-7673 for prior approval. <br>
   *Pre-approval is required for all requests - do NOT proceed with any additional services without Transit Pros authorization.  <br> 
   *On completion, please e-sign our invoice or submit an invoice to ersinvoice@transitpros.com along with a completed condition report and photos of any damages for prompt payment processing.<br> 

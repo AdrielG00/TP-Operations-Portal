@@ -3,7 +3,7 @@
  const el=id=>document.getElementById(id), val=id=>el(id)?.value??'', money=n=>'$'+n.toFixed(2);
  const non=()=>['winch','jump','tires','tire'].includes(val('service-type'));
  const target=()=>non()?150:Number(val('miles'))>50?250:200;
- const approval=(quote,tpg)=>Math.round(quote*100)>Math.round(tpg*110);
+ const approval=(quote,tpg)=>Math.round(quote*100)>Math.round(tpg*100)+20000;
  window.TPPolicy={target,approval};
  const summary=el('tp-policy-summary'), financial=el('tp-policy-financials'), checks=el('tp-policy-checks'), release=el('tp-policy-release'), output=el('tp-policy-output');
  let evaluated=false, requirements=[], fingerprint='';
@@ -24,8 +24,8 @@
   const ars=client==='ars'?parseAmount('ars-rate'):null;
   const billing=fixed!==undefined?fixed+oop:ars!==null?ars+additional:null;
   const modeledFee=oop-oop/1.035;
-  summary.textContent=approval(quote,tpg)?'Team Lead / Management approval required: quote exceeds 110% of TPG.':'Within agent TPG tolerance (client requirements still apply).';
-  financial.textContent=['VCR TPG: '+money(tpg),'Agent limit: '+money(tpg*1.1),'Quote variance: '+money(quote-tpg),'Target profit: '+money(goal),'Calculated OOP (including fee): '+money(oop),'Additional funds: '+money(additional),billing===null?'Projected profit: enter actual billable client amount in the field below.':'Projected profit after modeled OOP fee (assuming full coverage is billable): '+money(billing-quote-modeledFee)].join('\n');
+  summary.textContent=approval(quote,tpg)?'Team Lead / Management approval required: quote exceeds TPG + $200.':'Within agent TPG tolerance (client requirements still apply).';
+  financial.textContent=['VCR TPG: '+money(tpg),'Agent limit: '+money(tpg+200),'Quote variance: '+money(quote-tpg),'Target profit: '+money(goal),'Calculated OOP (including fee): '+money(oop),'Additional funds: '+money(additional),billing===null?'Projected profit: enter actual billable client amount in the field below.':'Projected profit after modeled OOP fee (assuming full coverage is billable): '+money(billing-quote-modeledFee)].join('\n');
   if(billing===null){const l=document.createElement('label'), input=document.createElement('input'), result=document.createElement('p');input.type='number';input.min='0';input.step='0.01';input.placeholder='Actual client billing excluding OOP';l.append('Actual client billing ($) ',input);checks.append(l,result);const recalc=()=>{const n=Number(input.value);result.textContent=input.value.trim()&&n>=0?'Projected profit after modeled OOP fee: '+money(n+oop-quote-modeledFee):'Client billing required to estimate profit.';refresh();};input.addEventListener('input',()=>{lock();recalc();});requirements.push({get checked(){return input.value.trim()!==''&&Number.isFinite(Number(input.value))&&Number(input.value)>=0;}});recalc();}
   addRequirement('Required VCR/service verifications completed');addRequirement('Equipment and logistics confirmed');addRequirement('Vendor all-in cost and ETA confirmed');addRequirement('Client coverage and any required client approvals confirmed');
   if(approval(quote,tpg))addRequirement('Team Lead / Management approved the over-TPG quote');
