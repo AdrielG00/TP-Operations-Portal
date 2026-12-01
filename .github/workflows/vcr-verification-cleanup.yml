@@ -80,7 +80,7 @@ jobs:
            # Review confirmation explicitly includes vendor confirmation for orientation.
            rep(' Equipment and pricing verified for all reported issues',' Equipment and pricing verified for all reported issues; vendor confirmed safe towing orientation where applicable')
            p.write_text(s);changed.append(str(p))
-           p=p.with_suffix('.css');p.write_text(p.read_text()+'\n.script-output:focus,.script-output:focus-visible{background:#111827!important;color:#d7ffcb!important;outline:2px solid #91b6df;}\n');changed.append(str(p))
+           p=p.with_suffix('.css');p.write_text(p.read_text()+'\n.script-output:focus,.script-output:focus-visible{background:#111827!important;background-image:none!important;transition:none!important;color:#d7ffcb!important;outline:2px solid #91b6df;}\n');changed.append(str(p))
           # Remove duplicate sidebar links only, leave template content intact.
           for p in Path('site').rglob('*.html'):
            if 'cheat' in p.parts:continue
