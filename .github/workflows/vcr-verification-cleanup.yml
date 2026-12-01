@@ -1,0 +1,124 @@
+name: VCR verification and navigation cleanup
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vcr-verification-cleanup.yml']
+  workflow_dispatch:
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+jobs:
+  build:
+    if: ${{ github.repository == 'AdrielG00/TP-Operations-Portal' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply targeted VCR patch
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          changed=[]
+          for dept in ('ers','specialty'):
+           p=Path(f'site/cheat/{dept}-unit/unit.js'); s=p.read_text()
+           def rep(a,b):
+            global s
+            assert s.count(a)==1,(dept,a[:100],s.count(a));s=s.replace(a,b)
+           # Vehicle classification and alternative orientation, explicitly selected conditions, no inferred axle counts.
+           helper='''function tpMotor(e){return ["md-rv","hd-rv","diesel-pusher-rv"].includes(e.vehicleType)}function tpOrientEligible(e){return e.serviceType==="tow"&&(["ld","md","hd","tractor"].includes(e.vehicleType)||(["md-rv","hd-rv"].includes(e.vehicleType)&&["B","C"].includes(e.motorhomeClass)))&&e.aiSubtype!=="Class A"&&e.aiSubtype!=="Diesel Pusher"}function tpOrientRequired(e){return tpOrientEligible(e)&&e.damageGate!=="no"&&e.components.some(x=>["Axles","Tires / Wheels","Other / Unknown"].includes(x))}function tpOrientation(e){if(!tpOrientRequired(e)||e.components.some(x=>["Brakes","Steering","Suspension","Structural / Frame","Driveline","Other / Unknown"].includes(x))||e.brakesLocked==="Yes"||e.tagAxleDamage==="Yes"||e.suspensionDamage==="Yes"||e.tpFront==="Roadworthy"&&(e.frontTireCondition==="Not Roadworthy"||e.steerAxleDamage==="Yes")||e.tpRear==="Roadworthy"&&(e.rearTireCondition==="Not Roadworthy"||e.driveAxleDamage==="Yes"))return "";return e.tpFront==="Disabled"&&e.tpRear==="Roadworthy"?"front":e.tpRear==="Disabled"&&e.tpFront==="Roadworthy"?"rear":""}function tpOrientationText(e){const side=tpOrientation(e);return side?`${side==="rear"?"Rear":"Front"}-lift tow candidate; vendor must confirm safe towing orientation, remaining axle, attachment points, capacity and manufacturer restrictions`:""}function tpAir(e){return ["hd","md","tractor","md-rv","hd-rv","diesel-pusher-rv"].includes(e.vehicleType)}function tpSpecs(e){return (!tpMotor(e)||(e.vehicleType==="diesel-pusher-rv"||["A","B","C"].includes(e.motorhomeClass))&&["Yes","No","Unknown"].includes(e.airSuspension)&&(/^[1-9]\\d*$/.test(String(e.numberOfAxles))&&e.tpAxlesConfirmed||e.numberOfAxles==="Unknown"))&&(!tpAir(e)||["Yes","No","Unknown"].includes(e.airBrakes))&&(!tpOrientRequired(e)||!!e.tpFront&&!!e.tpRear)}function tpSpecReview(e){return tpAir(e)&&e.airBrakes==="Unknown"||tpMotor(e)&&(e.airSuspension==="Unknown"||e.numberOfAxles==="Unknown")}'''
+           rep('function ds({setTab:e,department:t="ers"})',helper+'function ds({setTab:e,department:t="ers"})')
+           rep('airBrakes:"",length:', 'airBrakes:"",airSuspension:"",tpAxlesConfirmed:false,tpFront:"",tpRear:"",tpDepartment:"",length:')
+           # Eliminate guessed axle count from outputs and inference; explicit VIN count remains available.
+           rep('AXLES: ${e.aiAxles||e.numberOfAxles||"Unknown"}', 'AXLES: ${tpMotor(e)&&!e.tpAxlesConfirmed?"Unknown â€” verification required":e.numberOfAxles||"Unknown â€” verification required"}')
+           s=s.replace('e.numberOfAxles||e.aiAxles||"Unknown"','e.numberOfAxles||"Unknown â€” verification required"').replace('t.aiAxles=n.axles','t.aiAxles=t.numberOfAxles&&(!tpMotor(t)||t.tpAxlesConfirmed)?t.numberOfAxles:""')
+           # Remove the automatic numeric guess at the source, including length-based guesses.
+           rep('return c||(W(e,["tri axle","tri-axle","three axle","tag axle"])?3:W(e,["tandem","dual axle","2 axle","two axle"])?2:W(e,["single axle","1 axle","one axle"])?1:i?W(e,["single axle"])?2:3:l==="semi-combination"?5:u?W(e,["single axle"])?1:2:l==="diesel-pusher-rv"?a>=38?3:2:n?a>=36?3:2:["hd","hd-rv","md-rv","md","ld","travel-trailer"].includes(l)?2:0)','return c||0')
+           # clear inferred RV fields when vehicle changes; use department state for notes.
+           rep('let X={...Ne,[b]:B};','let X={...Ne,[b]:B,tpDepartment:t};if(b==="numberOfAxles")X.tpAxlesConfirmed=false;if(["vehicleType","vin","serviceType","motorhomeClass"].includes(b)&&B!==Ne[b]){X.tpFront="";X.tpRear="";X.airBrakes="";X.airSuspension="";X.tpAxlesConfirmed=false;if(b==="vehicleType"){X.motorhomeClass="";X.numberOfAxles="";X.motorhomeSlidesIn="";X.trailerSlidesIn="";X.trailerHasPower="";X.trailerJacksLowered="";X.hitchType="";}}if(b==="vin")i("idle");')
+           rep('ss({...Ne,ersReview:"",','ss({...Ne,tpDepartment:t,tpFront:"",tpRear:"",airBrakes:"",airSuspension:"",tpAxlesConfirmed:false,ersReview:"",')
+           rep('n==="success"&&"VIN decoded"','n==="success"&&l.vin.length===17&&!!(l.vinMake||l.vinModel)&&"VIN decoded"')
+           rep('n==="idle"&&"Ready"','(n==="idle"||!l.vin)&&"Ready"')
+           rep('!!l.serviceType&&!!l.sceneType&&!!p','!!l.serviceType&&(t==="specialty"||!!l.sceneType)&&!!p&&tpSpecs(l)')
+           rep('S=y||g.length>0','S=tpSpecReview(l)||y||g.length>0')
+           rep('D=["hd","md-rv","hd-rv","diesel-pusher-rv"].includes(l.vehicleType)','D=tpAir(l)')
+           rep('oe=l.vehicleType==="travel-trailer"||l.aiSubtype==="Travel Trailer"||l.aiCategory==="RV Trailer",rt=["md-rv","hd-rv","diesel-pusher-rv"].includes(l.vehicleType)||l.aiCategory==="Motorhome",hl=["md-rv","hd-rv"].includes(l.vehicleType)','oe=l.vehicleType==="travel-trailer",rt=tpMotor(l),hl=["md-rv","hd-rv"].includes(l.vehicleType)')
+           rep('(0,h.jsxs)("div",{className:"field-group",children:[(0,h.jsx)("label",{htmlFor:"sceneType",children:"Scene Type"})','t!=="specialty"&&(0,h.jsxs)("div",{className:"field-group",children:[(0,h.jsx)("label",{htmlFor:"sceneType",children:"Scene Type"})')
+           rep('`SCENE: ${e.sceneType||"Unknown"}`','e.tpDepartment==="specialty"?null:`SCENE: ${e.sceneType||"Unknown"}`')
+           rep('i=e.aiCategory==="Motorhome",u=e.aiSubtype','i=tpMotor(e),u=e.aiSubtype')
+           rep('(0,h.jsx)("input",{id:"airBrakes",value:l.airBrakes,onChange:b=>r("airBrakes",b.target.value)})','(0,h.jsx)("select",{id:"airBrakes",value:l.airBrakes,onChange:b=>r("airBrakes",b.target.value),children:Q([...j.yesNo,{value:"Unknown",label:"Unknown â€” verify"}])})')
+           # Add motorhome fields and single-asset axle condition inputs immediately before existing air brakes.
+           def select(key,label,opts,condition):
+            return condition+'&&(0,h.jsxs)("div",{className:"field-group",children:[(0,h.jsx)("label",{htmlFor:"'+key+'",children:"'+label+'"}),(0,h.jsx)("select",{id:"'+key+'",value:l.'+key+',onChange:b=>r("'+key+'",b.target.value),children:Q('+opts+')})]}),'
+           fields=select('airSuspension','Air Suspension','[...j.yesNo,{value:"Unknown",label:"Unknown â€” verify"}]','rt')
+           fields+='rt&&(0,h.jsxs)("div",{className:"field-group",children:[(0,h.jsx)("label",{htmlFor:"tp-motor-axles",children:"Motorhome Axle Count"}),(0,h.jsx)("input",{id:"tp-motor-axles",value:l.numberOfAxles,onChange:b=>r("numberOfAxles",b.target.value),placeholder:"Actual count or Unknown"}),(0,h.jsxs)("label",{children:[(0,h.jsx)("input",{type:"checkbox",id:"tp-axles-confirm",checked:l.tpAxlesConfirmed,onChange:b=>r("tpAxlesConfirmed",b.target.checked)}),"Actual axle count verified"]})]}),'
+           opts='["Roadworthy","Disabled","Unknown"].map(value=>({value,label:value}))'
+           fields+=select('tpFront','Front Axle / Tires',opts,'tpOrientRequired(l)')+select('tpRear','Rear Axle / Tires',opts,'tpOrientRequired(l)')
+           fields+='tpOrientation(l)&&(0,h.jsx)("p",{className:"field-group field-group--wide",children:tpOrientationText(l)}),'
+           rep('D&&(0,h.jsxs)("div",{className:"field-group",children:[(0,h.jsx)("label",{htmlFor:"airBrakes"',fields+'D&&(0,h.jsxs)("div",{className:"field-group",children:[(0,h.jsx)("label",{htmlFor:"airBrakes"')
+           # Standard rate recommendation only for verified orientation, existing review required. Keep original fallback and explicit specialty selection.
+           rep('let u=Pm(t,n);return','let u=Pm(t,n);if(tpOrientation(t)&&t.ersSpecial!=="yes"){let duty=["ld"].includes(t.vehicleType)?"Light Duty":["md","md-rv"].includes(t.vehicleType)?"Medium Duty":"Heavy Duty";if(Number(t.maxGVWR)>26000)duty="Heavy Duty";else if(Number(t.maxGVWR)>9000&&duty==="Light Duty")duty="Medium Duty";u.dispatch=duty+" Wrecker â€” "+(tpOrientation(t)==="rear"?"rear":"front")+" lift";u.vendorType=duty+" Vendor";u.reason=tpOrientationText(t);u.liveTPG=it(t.vehicleType==="tractor"?"hd":t.vehicleType,t.miles,{serviceType:"tow",specialty:false});u.tpgBreakdown=[`Standard tow candidate TPG: $${u.liveTPG}`];u.smartFlags=[...u.smartFlags.filter(x=>!x.includes("SPECIALTY EQUIPMENT")),"VENDOR MUST CONFIRM ALTERNATIVE TOW ORIENTATION"];u.whyNotWheelLift=[];u.wheelLiftDecision="Alternative orientation requires vendor verification";}return')
+           rep('t.script=pb(t,u.dispatch,u.reason,u.liveTPG),','t.script=pb(t,u.dispatch,u.reason,u.liveTPG),tpMotor(t)&&(t.script+=`\\nAir suspension: ${t.airSuspension||"Unknown"}\\nConfirmed axle count: ${t.tpAxlesConfirmed?t.numberOfAxles:"Unknown â€” verification required"}`),tpAir(t)&&(t.script+=`\\nAir brakes: ${t.airBrakes||"Unknown"}`),tpOrientRequired(t)&&(t.script+=`\\nFront axle / tires: ${t.tpFront||"Unknown"}\\nRear axle / tires: ${t.tpRear||"Unknown"}\\n${tpOrientationText(t)}`),')
+           rep('description:l.disablementDescription,serviceDetails:l.serviceDetails','description:l.disablementDescription,logistics:[l.disablementDescription,tpAir(l)?`Air brakes: ${l.airBrakes||"Unknown"}`:"",tpMotor(l)?`Air suspension: ${l.airSuspension||"Unknown"}; axle count: ${l.tpAxlesConfirmed?l.numberOfAxles:"Unknown"}`:"",tpOrientRequired(l)?`Front axle / tires: ${l.tpFront}; rear axle / tires: ${l.tpRear}`:"",tpOrientationText(l)].filter(Boolean).join("; "),serviceDetails:l.serviceDetails')
+           # Keep air brake notes relevant and avoid duplicate output.
+           rep('a.push(`Air brakes: ${e.airBrakes||"Unknown"}`,`Keys on site:', 'a.push(`Keys on site:')
+           # Review confirmation explicitly includes vendor confirmation for orientation.
+           rep(' Equipment and pricing verified for all reported issues',' Equipment and pricing verified for all reported issues; vendor confirmed safe towing orientation where applicable')
+           p.write_text(s);changed.append(str(p))
+           p=p.with_suffix('.css');p.write_text(p.read_text()+'\n.script-output:focus,.script-output:focus-visible{background:#111827!important;color:#d7ffcb!important;outline:2px solid #91b6df;}\n');changed.append(str(p))
+          # Remove duplicate sidebar links only, leave template content intact.
+          for p in Path('site').rglob('*.html'):
+           if 'cheat' in p.parts:continue
+           s=p.read_text();old=s
+           def nav(m):
+            return re.sub(r'<a\b[^>]*href=["\'][^"\']*(?:inquiries|email)\.html(?:#[^"\']*)?["\'][^>]*>\s*(?:Inquiries|Email Templates?|Email Updates|Email)\s*</a>','',m.group(),flags=re.I)
+           s=re.sub(r'<(?:nav|aside)\b[^>]*class=["\'][^"\']*tp-sidebar[^"\']*["\'][^>]*>.*?</(?:nav|aside)>',nav,s,flags=re.S|re.I)
+           if p.name in ('ers.html','specialty.html'):
+            s=re.sub(r'(cheat/(?:ers|specialty)-unit/unit\.(?:js|css))(?:\?v=[^"\s]+)?(?=")',r'\1?v=vcrqa1',s)
+           if s!=old:p.write_text(s);changed.append(str(p))
+          Path('/tmp/tp-changed.txt').write_text('\n'.join(changed)+'\n')
+          PY
+          node --check site/cheat/ers-unit/unit.js
+          node --check site/cheat/specialty-unit/unit.js
+          git diff --check
+      - name: Browser regression tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/vcr-check" --no-audit --no-fund playwright@1.52.0
+          "$RUNNER_TEMP/vcr-check/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8765 --directory site >/tmp/vcr-http.log 2>&1 &
+          NODE_PATH="$RUNNER_TEMP/vcr-check/node_modules" node <<'JS'
+          const {chromium}=require('playwright'),assert=require('node:assert/strict');
+          (async()=>{const browser=await chromium.launch({headless:true});try{for(const dept of ['ers','specialty']){const page=await browser.newPage();let errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:8765/'+dept+'.html');const root=page.locator('#'+(dept==='ers'?'ers-vcr-root':'specialty-unit-root')),L=id=>root.locator('#'+id);await L('serviceType').selectOption('tow');await L('vehicleType').selectOption('md');assert.equal(await L('sceneType').count(),dept==='ers'?1:0);for(const id of ['motorhomeSlidesIn','trailerSlidesIn','motorhomeClass','hitchType','airSuspension'])assert.equal(await L(id).count(),0,id);assert.equal(await L('airBrakes').evaluate(e=>e.tagName),'SELECT');await L('unitDescription').fill('Service truck');await L('ers-damage-gate').selectOption('yes');await root.getByText('Axles',{exact:true}).check();await L('tpFront').selectOption('Roadworthy');await L('tpRear').selectOption('Disabled');assert.match(await root.locator('.script-output').inputValue(),/Rear-lift tow candidate/);assert.match(await root.locator('.script-output').inputValue(),/Standard tow candidate TPG/);await L('tpFront').selectOption('Disabled');assert.doesNotMatch(await root.locator('.script-output').inputValue(),/Standard tow candidate TPG/);await L('vehicleType').selectOption('hd-rv');await L('motorhomeClass').selectOption('A');assert.equal(await L('airSuspension').evaluate(e=>e.tagName),'SELECT');assert.equal(await L('motorhomeSlidesIn').count(),1);await L('length').fill('40');assert.match(await root.locator('.script-output').inputValue(),/AXLES: Unknown/);await L('tp-motor-axles').fill('2');await L('tp-axles-confirm').check();assert.match(await root.locator('.script-output').inputValue(),/AXLES: 2/);const out=root.locator('.script-output');await out.focus();const style=await out.evaluate(e=>({color:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundColor}));assert.equal(style.bg,'rgb(17, 24, 39)');assert.equal(style.color,'rgb(215, 255, 203)');assert.equal(await page.locator('.tp-sidebar a').filter({hasText:/^(Inquiries|Email Updates|Email Templates?)$/}).count(),0);assert.deepEqual(errors,[]);await page.close();}}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});
+          JS
+      - name: Commit only validated files
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          allowed=set(Path('/tmp/tp-changed.txt').read_text().splitlines())
+          actual=set(subprocess.check_output(['git','diff','--name-only'],text=True).splitlines())
+          assert actual==allowed,(actual,allowed)
+          assert all(x.startswith('site/') and (x.endswith('.html') or x in [f'site/cheat/{d}-unit/unit.{e}' for d in ['ers','specialty'] for e in ['js','css']]) for x in actual)
+          subprocess.run(['git','add','--',*sorted(actual)],check=True)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Improve VCR verification and remove duplicate navigation'
+          git push origin HEAD:main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
