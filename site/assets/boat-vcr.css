@@ -12,3 +12,6 @@
 .tp-boat-result:empty,.tp-boat-warning:empty{display:none}
 .ers-damage .ers-components{display:flex;flex-wrap:wrap;gap:.5rem 1rem}.ers-damage .ers-components label,.ers-review label{display:flex;align-items:center;gap:.5rem}.ers-damage input[type=checkbox],.ers-review input[type=checkbox]{width:auto!important;flex-shrink:0}.ers-review{margin:1rem 0;padding:.8rem;border:1px solid #d7e0e8;border-radius:.5rem}.ers-review label{margin:.5rem 0}.ers-review input:not([type=checkbox]),.ers-review select{min-width:0;max-width:100%}
 @media(max-width:640px){.tp-boat-grid{grid-template-columns:1fr}.tp-boat-panel{padding:.75rem}.tp-boat-check{grid-column:1}}
+
+/* Explicit foreground for light boat results panel. */
+.tp-boat-panel pre.tp-boat-result { color: #142437 !important; background: #f3f6fa !important; }

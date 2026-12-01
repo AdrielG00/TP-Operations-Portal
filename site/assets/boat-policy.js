@@ -36,7 +36,7 @@ function calculate(f,getTPG){
   const equipment=pullable?`${duty==='md'?'Medium Duty':'Heavy Duty'} tow vehicle — compatible ${f.hitch} hitch`:
     onTrailer?'HD specialty hauling / boat transport equipment — verify secure loading and offload method':
       'Hydraulic or lift-equipped boat transport trailer (forklift access)'+(f.unloading!=='yes'?'; vendor must provide safe offloading capability':'')+(f.position==='water'?'; verify ramp / retrieval equipment':'');
-  const raw=oversize?cents(miles*10)/100:pullable?getTPG('travel-trailer',miles,{serviceType:'tow',hitchType:'Ball',length}):getTPG('hd',miles,{serviceType:'tow',specialty:true});
+  const raw=oversize?cents(miles*10)/100:pullable?getTPG('travel-trailer',miles,{serviceType:'tow',hitchType:'Ball',length}):(onTrailer?getTPG('hd',miles,{serviceType:'tow',specialty:true}):Math.round((miles*5.5+150)*1.30));
   if(!Number.isFinite(raw)||raw<0)throw Error('Invalid boat base TPG.');
   const base=specialized?Math.max(300,raw):raw;
   const loading=specialized&&f.loading!=='yes'?350:0,unloading=specialized&&f.unloading!=='yes'?350:0;
@@ -44,7 +44,7 @@ function calculate(f,getTPG){
   // At zero loaded miles a pullable oversized move calculates $0, not a fabricated minimum.
   // Existing quote builders require positive TPG; route the zero-rate exception to leadership.
   if(tpg<=0)return {valid:false,missing:['Zero-dollar oversized pullable-trailer TPG: verify mileage / external pricing exception'],pullable,specialized,oversize,oversizedHeight};
-  const breakdown=[`${oversize?'Oversized — $10 per loaded mile (all-in permits / escorts)':pullable?'Ball Hitch — existing TPG formula':'HD Auto + 65% specialty equipment'}: ${money(raw)}`];
+  const breakdown=[`${oversize?'Oversized — $10 per loaded mile (all-in permits / escorts)':pullable?'Ball Hitch — existing TPG formula':(onTrailer?'HD Auto + 65% specialty equipment':'HD Auto + 30% boat transport')}: ${money(raw)}`];
   if(base>raw)breakdown.push(`Specialized boat transportation minimum: ${money(base)}`);
   if(specialized)breakdown.push(`Vendor loading: ${money(loading)}`,`Vendor offloading: ${money(unloading)}`);
   breakdown.push(`Opening TPG: ${money(tpg)}`);
