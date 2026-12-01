@@ -15,11 +15,11 @@ function calculate(f,getTPG){
   const missing=[];const req=(ok,name)=>{if(!ok)missing.push(name);};
   const onTrailer=f.position==='trailer',pullable=onTrailer&&f.towability==='yes',specialized=!pullable;
   req(!!positions[f.position],'Boat position');req(String(f.description||'').trim(),'Boat type / description');
-  req(positive(f.length),'Boat length');req(positive(f.beam),'Beam / width');req(positive(f.height),'Boat height');req(positive(f.weight),'Estimated boat / transport weight');
+  req(positive(f.length),'Boat length');req(positive(f.beam),'Beam / width');req(positive(f.height),'Boat height');
   req(finite(f.miles),'Loaded mileage');
   if(onTrailer){
-    req(['yes','no'].includes(f.towability),'Confirmed trailer towability');req(positive(f.trailerLength),'Overall boat / trailer length');req(positive(f.trailerWeight),'Estimated combined boat / trailer weight');
-    if(pullable){req(!!String(f.hitch||'').trim(),'Hitch type / size');req(f.towConfirmed===true,'Safe pulling attestation');}
+    req(['yes','no'].includes(f.towability),'Confirmed trailer towability');req(positive(f.trailerLength),'Overall boat / trailer length');
+    if(pullable){req(['Ball','Fifth Wheel','Pintle','Gooseneck'].includes(f.hitch),'Hitch type');req(f.towConfirmed===true,'Safe pulling attestation');}
     if(f.towability==='no')req(!!String(f.trailerDamage||'').trim(),'Trailer disablement / damage description');
   }
   req(['yes','no'].includes(f.hullDamage),'Hull / structural damage status');
@@ -48,7 +48,7 @@ function calculate(f,getTPG){
   if(base>raw)breakdown.push(`Specialized boat transportation minimum: ${money(base)}`);
   if(specialized)breakdown.push(`Vendor loading: ${money(loading)}`,`Vendor offloading: ${money(unloading)}`);
   breakdown.push(`Opening TPG: ${money(tpg)}`);
-  const details=[`${f.description.trim()}; ${positions[f.position]}`,`Boat dimensions (ft): length ${f.length}, beam ${f.beam}, height ${f.height}; estimated weight ${f.weight} lb`,...(onTrailer?[`Combined length ${f.trailerLength} ft; estimated combined weight ${f.trailerWeight} lb`,pullable?`Pullable trailer; hitch: ${f.hitch}`:`Non-pullable trailer; disablement: ${f.trailerDamage}`]:[]),`Hull / structural damage: ${f.hullDamage==='yes'?f.hullDetails:'None reported'}`,`Access / retrieval: ${f.access}`,`Permit / escort status: ${permitText[f.permits]}`,`Oversized pricing: ${oversize?'Yes'+(oversizedHeight?' — boat height at least 12 ft':' — route requirement'):'No'}`,...(specialized?[`Pickup loading: ${assist[f.loading]}`,`Delivery offloading: ${assist[f.unloading]}`,`Vendor must confirm a safe loading / lifting and delivery offload method.`]:[]),`Equipment requested: ${equipment}`];
+  const details=[`${f.description.trim()}; ${positions[f.position]}`,`Boat dimensions (ft): length ${f.length}, beam ${f.beam}, height ${f.height}`,...(onTrailer?[`Combined length ${f.trailerLength} ft`,pullable?`Pullable trailer; hitch: ${f.hitch}`:`Non-pullable trailer; disablement: ${f.trailerDamage}`]:[]),`Hull / structural damage: ${f.hullDamage==='yes'?f.hullDetails:'None reported'}`,`Access / retrieval: ${f.access}`,`Permit / escort status: ${permitText[f.permits]}`,`Oversized pricing: ${oversize?'Yes'+(oversizedHeight?' — boat height at least 12 ft':' — route requirement'):'No'}`,...(specialized?[`Pickup loading: ${assist[f.loading]}`,`Delivery offloading: ${assist[f.unloading]}`,`Vendor must confirm a safe loading / lifting and delivery offload method.`]:[]),`Equipment requested: ${equipment}`];
   const logistics=details.join('\n');
   const notes=[...details,...(pullable?[attestation]:[]),`Loaded miles: ${miles}`, ...breakdown,`Profit policy: ${specialized?'Boat-specific minimum '+money(profit(miles)):'Regular department profit rules'}`].join('\n');
   return {valid:true,isBoat:true,pullable,specializedBoat:specialized,oversize,oversizedHeight,miles,tpg,raw,base,loading,unloading,vehicleType:duty,serviceType:'tow',equipment,unit:f.description.trim(),description:logistics,serviceDetails:logistics,damage:f.hullDamage==='yes'?['Hull / structural']:[],damageGate:pullable?'no':'yes',towConfirmed:pullable,details:{},hitch:pullable?f.hitch:'',length,scene:f.position,notes,breakdown,logistics,boatData:{...f},fingerprint:JSON.stringify(f)};

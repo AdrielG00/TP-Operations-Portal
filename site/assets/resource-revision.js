@@ -1,0 +1,1 @@
+(()=>{const input=document.getElementById('tp-resource-search'),cards=[...document.querySelectorAll('.tp-resource-card')];input.addEventListener('input',()=>{const q=input.value.trim().toLowerCase();cards.forEach(c=>c.hidden=!c.textContent.toLowerCase().includes(q));document.getElementById('tp-resource-empty').hidden=cards.some(c=>!c.hidden);});})();
