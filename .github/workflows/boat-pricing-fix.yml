@@ -1,0 +1,97 @@
+name: Boat pricing and visibility fix
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/boat-pricing-fix.yml'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: portal-boat-pricing-fix
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply targeted pricing and contrast changes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('site/assets/boat-policy.js')
+          s = p.read_text()
+          old = "getTPG('hd',miles,{serviceType:'tow',specialty:true});"
+          new = "(onTrailer?getTPG('hd',miles,{serviceType:'tow',specialty:true}):Math.round((miles*5.5+150)*1.30));"
+          assert s.count(old)==1, 'Unexpected boat pricing source; stopping'
+          s=s.replace(old,new)
+          old="'HD Auto + 65% specialty equipment'}"
+          new="(onTrailer?'HD Auto + 65% specialty equipment':'HD Auto + 30% boat transport')}"
+          assert s.count(old)==1, 'Unexpected pricing label; stopping'
+          p.write_text(s.replace(old,new))
+          p=Path('site/assets/boat-vcr.css')
+          s=p.read_text()
+          s+='\n/* Explicit foreground for light boat results panel. */\n.tp-boat-panel pre.tp-boat-result { color: #142437 !important; background: #f3f6fa !important; }\n'
+          p.write_text(s)
+          import re
+          for name in ['ers.html','specialty.html','specialty-step2.html']:
+              p=Path('site')/name
+              s=p.read_text()
+              for asset in ['boat-policy.js','boat-vcr.css']:
+                  s,n=re.subn(r'(assets/'+re.escape(asset)+r')(?:\?v=[^"\s]+)?(?=")',r'\g<1>?v=pricing30',s)
+                  assert n==1,(name,asset,n)
+              p.write_text(s)
+          PY
+      - name: Test pricing branches and syntax
+        run: |
+          node --check site/assets/boat-policy.js
+          node <<'JS'
+          const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+          const c=vm.createContext({});
+          for(const f of ['tpg-engine.js','boat-policy.js'])vm.runInContext(fs.readFileSync('site/assets/'+f,'utf8'),c);
+          const calc=x=>c.TPBoat.calculate({...base,...x},c.TPSharedTPG.getTPG);
+          const base={description:'Boat',position:'land',length:'25',beam:'8',height:'8',miles:'65',hullDamage:'no',access:'Clear',permits:'no',loading:'yes',unloading:'yes'};
+          function test(x,tpg,label){const r=calc(x);assert.equal(r.valid,true,JSON.stringify(r));assert.equal(r.tpg,tpg);if(label)assert.ok(r.breakdown[0].includes(label));return r;}
+          test({},660,'30%');test({position:'water'},660);test({position:'stands'},660);
+          test({miles:'1'},300);test({loading:'no'},1010);test({unloading:'unknown'},1010);test({loading:'no',unloading:'no'},1360);
+          test({height:'12'},650,'Oversized');test({permits:'yes'},650);test({height:'12',miles:'10',loading:'no'},650);
+          const trailer={position:'trailer',trailerLength:'36',towability:'yes',hitch:'Ball',towConfirmed:true};
+          test({...trailer,miles:'32',loading:'no',unloading:'no'},269,'Ball Hitch');
+          test({...trailer,miles:'10',permits:'yes'},100);
+          test({...trailer,towability:'no',trailerDamage:'Axle damaged'},837,'65%');
+          assert.equal(calc({...trailer,towConfirmed:false}).valid,false);
+          assert.equal(c.TPBoat.profit(50),200);assert.equal(c.TPBoat.profit(51),300);assert.equal(c.TPBoat.profit(200),300);assert.equal(c.TPBoat.profit(201),500);
+          console.log('Boat pricing tests passed');
+          JS
+      - name: Verify visible result in both workspaces
+        run: |
+          npm install --prefix "$RUNNER_TEMP/boat-check" --no-audit --no-fund playwright@1.52.0
+          "$RUNNER_TEMP/boat-check/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8765 --directory site > /tmp/boat-http.log 2>&1 &
+          NODE_PATH="$RUNNER_TEMP/boat-check/node_modules" node <<'JS'
+          const {chromium}=require('playwright');const assert=require('node:assert/strict');
+          (async()=>{const browser=await chromium.launch({headless:true});try{for(const name of ['ers','specialty']){const page=await browser.newPage();await page.goto('http://localhost:8765/'+name+'.html');await page.locator('#tp-unit-kind').selectOption('boat');const host=page.locator('#tp-boat-vcr');for(const [id,val] of Object.entries({description:'Boat',position:'land',length:'25',beam:'8',height:'8',miles:'65',hullDamage:'no',access:'Clear',permits:'no',loading:'yes',unloading:'yes'})){const el=host.locator('#tp-boat-vcr-'+id);if(await el.evaluate(e=>e.tagName)==='SELECT')await el.selectOption(val);else await el.fill(val);}const result=host.locator('.tp-boat-result');await result.waitFor({state:'visible'});assert.match(await result.innerText(),/\$660\.00/);const style=await result.evaluate(e=>({color:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundColor}));assert.equal(style.color,'rgb(20, 36, 55)');assert.equal(style.bg,'rgb(243, 246, 250)');await page.close();}}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});
+          JS
+      - name: Commit only targeted files
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/assets/boat-policy.js site/assets/boat-vcr.css site/ers.html site/specialty.html site/specialty-step2.html
+          git diff --cached --stat
+          git commit -m 'Reduce trailerless boat TPG markup and fix result contrast'
+          git push origin HEAD:main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
