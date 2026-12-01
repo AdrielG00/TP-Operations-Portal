@@ -1,0 +1,194 @@
+name: Portal profit policy and concise notes
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/portal-profit-notes.yml'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: portal-profit-notes
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply targeted portal update
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          def sub(s,a,b):
+              assert s.count(a)==1, (a[:160],s.count(a))
+              return s.replace(a,b)
+
+          def edit(path,fn):
+              p=Path(path); p.write_text(fn(p.read_text(encoding='utf-8')),encoding='utf-8')
+
+          policy=r'''(function(root){
+          'use strict';
+          const cents=n=>Math.round(Number(n)*100);
+          function standard(m,below=false,non=false){return non?125:m<=20?(below?150:100):m<=50?(below?175:125):m<=100?(below?250:200):m<=300?(below?300:250):(below?400:300);}
+          function trailer(m){return {rate:m<400?3:m<=1000?2.5:2,fallback:m>=200&&m<=1000?((m<400?4.5:4)*m+200):null,localLimit:m>=200&&m<=1000?4*m:null};}
+          function trailerQuote(tpg,basis,central){return Math.max(central?cents(tpg):0,cents(basis)+20000)/100;}
+          function concise(t){
+           const out=[],add=(label,value)=>{if(value!==''&&value!=null&&value!==false)out.push(label+': '+value);};
+           add('VIN',t.vin);add('Unit',[t.vinYear,t.vinMake,t.vinModel].filter(Boolean).join(' ')||t.unitDescription||'Pending');add('Vehicle class',t.vehicleType);add('Service',t.serviceType);if(['tow','split-tow'].includes(t.serviceType))add('Loaded miles',t.miles);
+           if(t.tpDepartment!=='specialty')add('Scene',t.sceneType);add('Disablement', [t.components?.join(', '),t.disablementDescription||t.serviceDetails].filter(Boolean).join(' - '));for(const [k,v] of Object.entries(t.damageDetails||{}))add(k,v);
+           for(const [k,label] of [['length','Length (ft)'],['height','Height (ft)'],['tractorLength','Tractor length (ft)'],['trailerLength','Trailer length (ft)'],['tractorHeight','Tractor height (ft)'],['trailerHeight','Trailer height (ft)'],['haulScope','Hauling scope'],['canRollInNeutral','Can roll in neutral / driveline disconnected'],['axlesRolling','Axles rolling'],['frontTireCondition','Front tire'],['rearTireCondition','Rear tire'],['spareTireAvailable','Spare available'],['steerAxleDamage','Steer axle damage'],['driveAxleDamage','Drive axle damage'],['tagAxleDamage','Tag axle damage'],['suspensionDamage','Suspension damage'],['brakesLocked','Brakes locked'],['tpFront','Front axle / tires'],['tpRear','Rear axle / tires'],['tractorFrontTire','Tractor front tire'],['tractorRearTire','Tractor rear tire'],['tractorFrontAxleRolling','Tractor front axle rolling'],['tractorRearAxleRolling','Tractor rear axle rolling'],['tractorWindFairing','Wind fairing'],['trailerFrontTire','Trailer front tire'],['trailerRearTire','Trailer rear tire'],['trailerAxlesRolling','Trailer axles rolling'],['trailerCanChainAxle','Chain axle possible'],['trailerLoaded','Trailer loaded']])add(label,t[k]);
+           if(t.trailerLoaded==='Yes')add('Trailer weight',t.trailerWeight||'Unknown');
+           if(['md-rv','hd-rv','diesel-pusher-rv'].includes(t.vehicleType)){add('Motorhome class',t.motorhomeClass);add('Slides in',t.motorhomeSlidesIn);add('Air suspension',t.airSuspension||'Unknown');add('Confirmed axle count',t.tpAxlesConfirmed?t.numberOfAxles:'Unknown - verification required');}
+           if(t.vehicleType==='travel-trailer'){add('Hitch',t.hitchType);add('Axle count',t.numberOfAxles);add('Slides in',t.trailerSlidesIn);add('Has power',t.trailerHasPower);add('Jacks lowered',t.trailerJacksLowered);}
+           if(t.airBrakes)add('Air brakes',t.airBrakes);
+           add('Equipment',t.dispatchType||'Pending');add('TPG',Number(t.liveTPG)>0?'$'+Number(t.liveTPG).toFixed(2):'Pending');
+           if(t.damageGate==='no')add('Safe towing',t.towConfirmed?'Agent confirmed':'Confirmation pending');else if(t.damageGate)add('Equipment review',t.ersReview==='confirmed'?'Agent confirmed equipment and pricing basis':'Pending');
+           if(t.wheelLiftDecision==='Alternative orientation requires vendor verification')add('Towing orientation',t.equipmentReason?.split(' | ')[0]);
+           for(const flag of t.smartFlags||[])if(!/PROFILE INFERRED|LENGTH ESTIMATE|SPECIALTY EQUIPMENT/.test(flag))add('Safety flag',flag);
+           return [...new Set(out)].join('\n');
+          }
+          root.TPPortalPolicy={standard,trailer,trailerQuote,concise};
+          })(typeof window==='undefined'?globalThis:window);
+          '''
+          Path('site/assets/portal-policy.js').write_text(policy)
+          for dept in ['ers','specialty']:
+              def bundle(s):
+                  s=sub(s,'t.script=pb(t,u.dispatch,u.reason,u.liveTPG)','t.aiTowRecommendation=u.dispatch,t.aiTowNotes=[],t.script=pb(t,u.dispatch,u.reason,u.liveTPG)')
+                  s=sub(s,'Agent confirmed exception equipment and pricing basis.`:""}`),t};function tpMotor','Agent confirmed exception equipment and pricing basis.`:""}`),t.script=window.TPPortalPolicy.concise(t),t};function tpMotor')
+                  s=sub(s,'notes:l.script,dimensions:', 'notes:l.script,dimensions:') if False else s
+                  for a,b in [('Ã¢â‚¬â€','â€”'),('Ã¢â‚¬Â¢','â€¢'),('Ã¢â‚¬â€œ','â€“'),('Ã¢â‚¬â„¢','â€™')]:s=s.replace(a,b)
+                  return s
+              edit(f'site/cheat/{dept}-unit/unit.js',bundle)
+              def html(s):
+                  s=sub(s,'</head>','<script src="assets/portal-policy.js?v=profit1"></script></head>')
+                  # defer scripts execute after synchronous policy script
+                  s=re.sub(r'(assets/(?:ers-workspace|specialty-quote)\.js|cheat/(?:ers|specialty)-unit/unit\.js)(?:\?v=[^" ]*)?(?=")',r'\1?v=profit1',s)
+                  return s
+              edit(f'site/{dept}.html',html)
+
+          def ers(s):
+              s=sub(s,'goal=(s,m,specializedBoat=false)=>specializedBoat?root.TPBoat.profit(m):non(s)?150:m<=50?200:250','goal=(s,m,specializedBoat=false,isBoat=false,cost=NaN,tpg=NaN)=>specializedBoat?root.TPBoat.profit(m):isBoat?(m<=50?200:250):root.TPPortalPolicy.standard(m,Number.isFinite(cost)&&Number.isFinite(tpg)&&cents(cost)<cents(tpg),non(s))')
+              s=sub(s,'specializedBoat=false,isBoat=false})','specializedBoat=false,isBoat=false,tpg=NaN})')
+              s=sub(s,'goal(service,miles,specializedBoat)','goal(service,miles,specializedBoat,isBoat,cost,tpg)')
+              s=sub(s,'goal(unit.serviceType,unit.miles,unit.specializedBoat)','goal(unit.serviceType,unit.miles,unit.specializedBoat,unit.isBoat)')
+              s=sub(s,'const plan=v(\'ers-plan\'),isARS','if(chosenOK)set(\'ers-goal\',money(goal(unit.serviceType,unit.miles,unit.specializedBoat,unit.isBoat,rowCost(chosen),unit.tpg)));\n const plan=v(\'ers-plan\'),isARS')
+              s=sub(s,'isBoat:!!unit.isBoat,cost:','isBoat:!!unit.isBoat,tpg:unit.tpg,cost:')
+              s=sub(s,'<input type="hidden" data-field="details" value="">','<label>Actual vendor equipment<input data-field="details" autocomplete="off"></label>')
+              s=sub(s,"quoted(r)&&val(r,'name')&&", "quoted(r)&&val(r,'name')&&val(r,'details')&&")
+              s=sub(s,"['name','cost','eta']","['name','cost','eta','details']")
+              s=sub(s,"`Agreed rate: ${money(rowCost(chosen))}`","`Actual equipment: ${val(chosen,'details')}`,`Agreed rate: ${money(rowCost(chosen))}`")
+              s=sub(s,"compactVCR(unit,valid):''","(unit.isBoat?compactVCR(unit,valid):`${valid?'UNIT VERIFICATION':'VCR DRAFT - incomplete'}\\n${unit.notes||''}`):''")
+              for a,b in [('Ã¢â‚¬â€','â€”'),('Ã¢â‚¬Â¢','â€¢'),('Ã¢â‚¬â€œ','â€“'),('Ã¢â‚¬â„¢','â€™')]:s=s.replace(a,b)
+              return s
+          edit('site/assets/ers-workspace.js',ers)
+
+          def specialty(s):
+              s=sub(s,'const basis=eligible?high:low, base=boat?.specializedBoat?cents(root.TPBoat.profit(miles)):miles<=20?7500:miles<=50?15000:miles<=150?20000:25000;\n  const surplus=basis<cents(tpg)?(miles<=20?5000:10000):0;\n  const quote=basis+base+surplus;', '''const basis=eligible?high:low, pullable=boat?.vehicleType==='travel-trailer'&&boat?.damageGate==='no'&&!boat?.isBoat;
+            const oldBase=boat?.specializedBoat?cents(root.TPBoat.profit(miles)):miles<=20?7500:miles<=50?15000:miles<=150?20000:25000;
+            const base=pullable?20000:boat?.isBoat?oldBase:cents(root.TPPortalPolicy.standard(miles,false));
+            const surplus=pullable?0:boat?.isBoat?(basis<cents(tpg)?(miles<=20?5000:10000):0):cents(root.TPPortalPolicy.standard(miles,basis<cents(tpg)))-base;
+            const quote=pullable?cents(root.TPPortalPolicy.trailerQuote(tpg,basis/100,!!boat.central)):basis+base+surplus;''')
+              s=sub(s,"`- Vendor quote: ${money(r.primary)}`","`- Equipment: ${first.equipment||'Pending'}`,`- Vendor quote: ${money(r.primary)}`")
+              s=sub(s,"`- Backup vendor quote: ${money(r.backup)}`","`- Backup equipment: ${second.equipment||'Pending'}`,`- Backup vendor quote: ${money(r.backup)}`")
+              s=sub(s,"`- Quoted client: // ${method}`","`- TP Profit: ${money(r.profit)}`,`- TP Profit Margin: ${r.margin.toFixed(2)}%`,...(r.eligible?[`- Backup Profit: ${money(r.backupProfit)}`,`- Backup Profit Margin: ${r.backupMargin.toFixed(2)}%`]:[]),`- Quoted client: // ${method}`")
+              s=sub(s,"cost:num(k+'-cost')","cost:num(k+'-cost'),equipment:val(k+'-equipment')")
+              s=sub(s,"const p=readVendor('sq-p'), s=readVendor('sq-b');","""const pullable=!!verified&&!verified.isBoat&&verified.vehicleType==='travel-trailer'&&verified.damageGate==='no';
+           el('sq-travel-policy').hidden=!pullable;
+           const policy=pullable?root.TPPortalPolicy.trailer(verified.miles):null;
+           if(policy){set('sq-travel-instructions',`Post immediately to Central Dispatch at ${money(policy.rate)}/loaded mile (${money(policy.rate*verified.miles)} total). ${verified.miles<=1000?'List availability 48-72 hours; monitor 24-hour bidding period. ': 'Review market offers as received. '}${verified.miles>=200&&verified.miles<=1000?'Bump within 6 hours. ':''}Bid locally in parallel and log offers in dispatch system. ${policy.localLimit!==null?'Check local bids at or below '+money(policy.localLimit)+' before fallback. ':''}${policy.fallback!==null?'Fallback estimate: '+money(policy.fallback)+' (no carrier secured).':verified.miles<200?'After 24 hours, source local ERS vendor pricing.':'Market-based quote; escalate significant exceptions.'}`);}
+           const fallback=pullable&&val('sq-travel-source')==='fallback';
+           el('sq-fallback-check-row').hidden=!fallback;
+           if(fallback){
+            if(policy.fallback===null){set('sq-status','No fixed fallback for this mileage. Obtain a qualified vendor quote.');return;}
+            const price=policy.fallback, po=val('sq-po'), equipment=val('sq-equipment');
+            client=`Hello,\\n\\nPlease see below and advise if approved:\\n\\nPO/Unit #${po||'[enter PO]'}: ${money(price)}\\nMileage: ${verified.miles}\\nEquipment: ${equipment||'[confirm equipment]'}\\n\\nLet us know if this is approved and we will plan accordingly.`;
+            internal=`ESTIMATED FALLBACK - no vendor secured\\nClient quote: ${money(price)}\\nEstimated carrier allowance: ${money(price-200)}\\nTarget profit: $200.00 (not confirmed)\\nQuoted client: ${val('sq-method')||'Not yet quoted'}`;
+            el('sq-client').value=client;el('sq-note').value=internal;el('sq-copy-note').disabled=false;
+            el('sq-copy-client').disabled=!(po&&equipment&&el('sq-fallback-check').checked&&el('sq-lead').checked);
+            set('sq-status',el('sq-copy-client').disabled?'Confirm bidding period, local bids, PO, equipment and lead approval before sending estimate.':'Fallback estimate ready; vendor not secured.');return;
+           }
+           const p=readVendor('sq-p'), s=readVendor('sq-b');const pricingContext=verified?{...verified,central:pullable&&val('sq-travel-source')==='central'}:null;""")
+              s=sub(s,"&&!!s.name&&Number.isFinite(s.cost)","&&!!s.name&&!!s.equipment&&Number.isFinite(s.cost)")
+              s=sub(s,"p.cost,s.cost,qualified,verified)","p.cost,s.cost,qualified,pricingContext)")
+              s=sub(s,"p.cost,s.cost,true,verified)","p.cost,s.cost,true,pricingContext)")
+              s=sub(s,"if(!p.name)missing.push('Vendor 1 name');","if(!p.name)missing.push('Vendor 1 name');if(!p.equipment)missing.push('Vendor 1 actual equipment');if(pullable&&!['central','local'].includes(val('sq-travel-source')))missing.push('carrier sourcing method');")
+              s=sub(s,"if(!s.name)backupMissing.push('name');","if(!s.name)backupMissing.push('name');if(!s.equipment)backupMissing.push('actual equipment');")
+              s=sub(s,"if(verified?.notes)internal+='\\n\\nVCR VERIFICATION\\n'+verified.notes;","")
+              s=sub(s,"if(!r.eligible&&s.name)internal+='\\n- Additional vendor (not qualified for backup pricing): '+s.name+(Number.isFinite(s.cost)?' / '+money(s.cost):'');","")
+              s=sub(s,"el('sq-form').reset();","el('sq-form').reset();") if False else s
+              s=sub(s,"['sq-p-name','sq-p-cost','sq-b-name','sq-b-cost','sq-po'","['sq-p-equipment','sq-b-equipment','sq-travel-source','sq-p-name','sq-p-cost','sq-b-name','sq-b-cost','sq-po'")
+              s=sub(s,"function clearQuoteFields(){","function clearQuoteFields(){el('sq-fallback-check').checked=false;")
+              s=sub(s,"if(changed){clearBoatConfirmations(boatMode);}","if(changed){clearBoatConfirmations(boatMode);el('sq-fallback-check').checked=false;el('sq-travel-source').value='';el('sq-p-equipment').value='';el('sq-b-equipment').value='';}")
+              s=sub(s,"if(['sq-p-name','sq-p-cost','sq-b-name','sq-b-cost','sq-qualified'","if(['sq-p-equipment','sq-b-equipment','sq-travel-source','sq-fallback-check','sq-p-name','sq-p-cost','sq-b-name','sq-b-cost','sq-qualified'")
+              s=sub(s,"el('sq-lead').checked=false;\n if(id", "el('sq-lead').checked=false;\n if(['sq-b-equipment','sq-b-name','sq-b-cost'].includes(id))el('sq-qualified').checked=false;\n if(id")
+              # reset hidden fallback UI even when early returns
+              s=sub(s,"function render(){current=null;", "function render(){el('sq-travel-policy').hidden=true;el('sq-fallback-check-row').hidden=true;current=null;")
+              for a,b in [('Ã¢â‚¬â€','â€”'),('Ã¢â‚¬Â¢','â€¢'),('Ã¢â‚¬â€œ','â€“'),('Ã¢â‚¬â„¢','â€™')]:s=s.replace(a,b)
+              return s
+          edit('site/assets/specialty-quote.js',specialty)
+          def spec_html(s):
+              s=sub(s,'<label>All-in quote ($)<input id="sq-p-cost"','<label>Actual vendor equipment<input id="sq-p-equipment"></label><label>All-in quote ($)<input id="sq-p-cost"')
+              s=sub(s,'<label>All-in quote ($)<input id="sq-b-cost"','<label>Actual backup equipment<input id="sq-b-equipment"></label><label>All-in quote ($)<input id="sq-b-cost"')
+              s=sub(s,'<details id="sq-guide-panel"','<div class="sq-panel" id="sq-travel-policy" hidden><h3>Pullable travel trailer quoting</h3><p id="sq-travel-instructions"></p><label>Carrier sourcing method<select id="sq-travel-source"><option value="">Select method</option><option value="central">Central Dispatch carrier secured</option><option value="local">Local carrier secured</option><option value="fallback">Fallback estimate - no carrier secured</option></select></label><label id="sq-fallback-check-row" hidden><input type="checkbox" id="sq-fallback-check"> 24-hour bidding period complete; no suitable long-haul carrier or local bid within $4/mile; exceptions escalated</label></div><details id="sq-guide-panel"')
+              return s
+          edit('site/specialty.html',spec_html)
+
+          PY
+      - name: Pricing and syntax tests
+        run: |
+          for f in site/assets/{portal-policy,ers-workspace,specialty-quote}.js site/cheat/{ers,specialty}-unit/unit.js; do node --check "$f"; done
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          require(process.cwd()+'/site/assets/portal-policy.js');
+          require(process.cwd()+'/site/assets/boat-policy.js');
+          require(process.cwd()+'/site/assets/ers-workspace.js');
+          require(process.cwd()+'/site/assets/specialty-quote.js');
+          const p=global.TPPortalPolicy, q=global.TPSpecialty.calculate, e=global.TPERS;
+          for(const [m,a,b] of [[0,100,150],[20,100,150],[20.01,125,175],[50,125,175],[50.01,200,250],[100,200,250],[100.01,250,300],[300,250,300],[301,300,400]]){assert.equal(p.standard(m),a);assert.equal(p.standard(m,true),b);assert.equal(q(m,500,500,0,false).profit,a);assert.equal(q(m,500,499,0,false).profit,b);assert.equal(e.goal('tow',m,false,false,499,500),b);}
+          assert.equal(e.goal('jump',0),125);assert.equal(e.goal('tow',65,true,true,400,500),300);assert.equal(e.goal('tow',65,false,true),250);
+          assert.equal(q(65,500,400,0,false,{isBoat:true,specializedBoat:true}).profit,400);
+          const tr={vehicleType:'travel-trailer',damageGate:'no',central:true};assert.equal(q(300,1500,900,0,false,tr).quote,1500);assert.equal(q(300,1500,1400,0,false,tr).quote,1600);assert.equal(q(300,1500,1200,0,false,{...tr,central:false}).quote,1400);
+          assert.equal(p.trailer(199).fallback,null);assert.equal(p.trailer(200).fallback,1100);assert.equal(p.trailer(400).fallback,1800);assert.equal(p.trailer(1000).fallback,4200);assert.equal(p.trailer(1001).fallback,null);
+          assert.equal(q(50,500,400,550,true).backupProfit,125);assert.equal(q(50,500,400,650,true).eligible,true);assert.equal(q(50,500,400,651,true).eligible,false);
+          assert.equal(e.coverage({plan:'500',service:'tow',miles:54,vehicle:'hd',cost:565,tpg:628}).profit,250);
+          assert.match(p.concise({vehicleType:'md',dispatchType:'Landoll / Dollies',liveTPG:592,aiTowRecommendation:'Medium Duty Wrecker'}),/Landoll/);assert.doesNotMatch(p.concise({vehicleType:'md',dispatchType:'Landoll / Dollies',aiTowRecommendation:'Medium Duty Wrecker'}),/Wrecker/);
+          console.log('Pricing and concise notes passed');
+
+          JS
+      - name: Browser regression tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/portal-check" --no-audit --no-fund playwright@1.52.0
+          "$RUNNER_TEMP/portal-check/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8765 --directory site >/tmp/portal-http.log 2>&1 &
+          NODE_PATH="$RUNNER_TEMP/portal-check/node_modules" node <<'JS'
+          const {chromium}=require('playwright'),assert=require('node:assert/strict');
+          (async()=>{const browser=await chromium.launch({headless:true});try{
+          for(const dept of ['ers','specialty']){const page=await browser.newPage();let errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:8765/'+dept+'.html');const root=page.locator('#'+(dept==='ers'?'ers-vcr-root':'specialty-unit-root'));await root.locator('#serviceType').selectOption('tow');await root.locator('#vehicleType').selectOption('md');await root.locator('#unitDescription').fill('Service truck');assert.equal(await root.locator('#motorhomeSlidesIn').count(),0);assert.doesNotMatch(await root.locator('.script-output').inputValue(),/TOW RECOMMENDATION:/);assert.deepEqual(errors,[]);await page.close();}
+          const page=await browser.newPage();let errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:8765/specialty.html');await page.locator('#specialty-unit-root #vehicleType').waitFor();await page.evaluate(()=>window.dispatchEvent(new CustomEvent('tp-specialty-unit',{detail:{valid:true,vehicleType:'travel-trailer',serviceType:'tow',damageGate:'no',miles:400,tpg:1500,equipment:'HD tow vehicle',unit:'Trailer',fingerprint:'test'}})));await page.locator('#sq-travel-source').selectOption('central');await page.locator('#sq-p-name').fill('Carrier A');await page.locator('#sq-p-equipment').fill('Tow vehicle');await page.locator('#sq-p-cost').fill('900');assert.match(await page.locator('#sq-price').innerText(),/1,500/);assert.match(await page.locator('#sq-note').inputValue(),/Equipment: Tow vehicle/);assert.doesNotMatch(await page.locator('#sq-note').inputValue(),/VCR VERIFICATION/);await page.locator('#sq-travel-source').selectOption('fallback');assert.match(await page.locator('#sq-note').inputValue(),/ESTIMATED FALLBACK/);assert.match(await page.locator('#sq-note').inputValue(),/1,800/);assert.equal(await page.locator('#sq-copy-client').isDisabled(),true);assert.deepEqual(errors,[]);await page.close();
+          }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});
+
+          JS
+      - name: Commit only tested files
+        run: |
+          git add -- site/assets/portal-policy.js site/assets/ers-workspace.js site/assets/specialty-quote.js site/ers.html site/specialty.html site/cheat/ers-unit/unit.js site/cheat/specialty-unit/unit.js
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update profit policy, trailer quotes and verification notes'
+          git push origin HEAD:main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
