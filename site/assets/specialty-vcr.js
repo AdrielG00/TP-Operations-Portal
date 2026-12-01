@@ -14,6 +14,7 @@ function render(){
  const attempt=v('sv-attempt'), detail=v('sv-attempt-note');
  let note='';
  if(v('sv-outcome')==='no-answer'&&attempt&&detail){const dt=new Date(attempt);if(Number.isFinite(dt.getTime()))note=`Specialty Step 2 Attempt - No Answer\nAttempt: ${dt.toLocaleString()}\nDetails: ${detail}\nNext attempt: ${new Date(dt.getTime()+10800000).toLocaleString()}`;}
+ if(answered&&!completed)note=['Specialty Step 2 INCOMPLETE - NOT READY FOR DISPATCH:',...required.map(([id,label])=>`${label} ${v('sv-'+id)||'[pending]'}`)].join('\n');
  if(completed)note=['Specialty Step 2 Complete:',...required.map(([id,label])=>`${label} ${v('sv-'+id)}`), '',clear?'***PENDING DISPATCH AND UPDATE TO CLIENT***':'***HOLD - PICKUP VERIFICATION EXCEPTION; RESOLVE BEFORE DISPATCH***'].join('\n');
  e('sv-client-update').value=clear&&v('sv-po')&&checked('sv-approved')?`Hello,\n\nPO/Unit #${v('sv-po')}: Pickup verification is complete. We are coordinating dispatch and will provide an ETA once confirmed.\n\nThank you.`:'';e('sv-copy-update').disabled=!e('sv-client-update').value;e('sv-note').value=note;e('sv-copy').disabled=!note;
  const vendor=v('sv-vendor'), cost=Number(v('sv-cost')), eta=v('sv-eta');
@@ -25,14 +26,14 @@ function render(){
 2- Photos of the driveshaft and all bolts on the floorboard(if driveshaft required removal).
 3- A detailed condition report with a minimum of 4 corner supporting photos.
 4- Signed or Stamped release document provided in dispatch email.`;
- e('sv-disclaimer').value=released?disclaimer:'';e('sv-copy-disclaimer').disabled=!released;
- e('sv-dispatch').value=released&&checked('sv-verbal')?`Specialty Dispatch:\nVendor: ${vendor}\nVendor quote: ${money(cost)}\nETA: ${eta}\n${note}\n\nSpecialty Disclaimer read verbally prior to paperwork.\n${disclaimer}`:'';
+ e('sv-disclaimer').value=vendor&&cost>0&&eta?disclaimer:'';e('sv-copy-disclaimer').disabled=!e('sv-disclaimer').value;
+ e('sv-dispatch').value=released&&checked('sv-verbal')?`Specialty Dispatch:\nVendor: ${vendor}\nVendor quote: ${money(cost)}\nETA: ${eta}\n${note.replace('***PENDING DISPATCH AND UPDATE TO CLIENT***','***DISPATCH CONFIRMED — UPDATE CLIENT***')}\n\nSpecialty Disclaimer read verbally prior to paperwork.\n${disclaimer}`:'';
  e('sv-copy-dispatch').disabled=!e('sv-dispatch').value;
  e('sv-status').textContent=completed?(clear?'Step 2 complete. Confirm scheduling and approval before dispatch.':'Verification exception: resolve before dispatch.'):'Complete the applicable questions or document a no-answer attempt.';
 }
 async function copy(id){try{await navigator.clipboard.writeText(e(id).value);e('sv-copy-status').textContent='Copied.';}catch{e('sv-copy-status').textContent='Select and copy the text manually.';}}
 for(const [button,out] of [['sv-copy','sv-note'],['sv-copy-update','sv-client-update'],['sv-copy-disclaimer','sv-disclaimer'],['sv-copy-dispatch','sv-dispatch']])e(button).addEventListener('click',()=>copy(out));
-e('sv-form').addEventListener('input',event=>{if(event.target.id!=='sv-verbal')e('sv-verbal').checked=false;if(event.target.type!=='checkbox'){for(const id of ['sv-approved','sv-scheduled','sv-relayed'])e(id).checked=false;}render();});e('sv-form').addEventListener('change',render);e('sv-form').addEventListener('submit',x=>x.preventDefault());e('sv-reset').addEventListener('click',()=>{e('sv-form').reset();render();});
-e('sv-import').addEventListener('click',()=>{e('sv-po').value=e('sq-po').value;const n=e('sq-note').value;const name=n.match(/^- Vendor name: (.+)$/m), cost=n.match(/^- Vendor quote: \$([\d,.]+)$/m);if(name&&cost){e('sv-vendor').value=name[1];e('sv-cost').value=cost[1].replace(/,/g,'');}const type=e('sq-type').value;e('sv-type').value=type==='travel-trailer'?'trailer':type.includes('rv')?'motorhome':type?'other':'';render();});
+e('sv-form').addEventListener('input',event=>{if(event.target.id!=='sv-verbal')e('sv-verbal').checked=false;if(event.target.type!=='checkbox'){const id=event.target.id;if(id==='sv-po')e('sv-approved').checked=false;if(['sv-vendor','sv-cost','sv-eta'].includes(id)){e('sv-scheduled').checked=false;e('sv-relayed').checked=false;}else if(id!=='sv-po'){e('sv-relayed').checked=false;}}render();});e('sv-form').addEventListener('change',render);e('sv-form').addEventListener('submit',x=>x.preventDefault());e('sv-reset').addEventListener('click',()=>{e('sv-form').reset();render();});window.addEventListener('tp-specialty-reset-step2',()=>{e('sv-form').reset();render();});window.addEventListener('tp-specialty-quote-changed',()=>{for(const id of ['sv-approved','sv-scheduled','sv-relayed','sv-verbal'])e(id).checked=false;render();});
+e('sv-import').addEventListener('click',()=>{const q=window.TPSpecialty?.current;if(!q){e('sv-copy-status').textContent='Complete the Quote Builder first.';return;}e('sv-po').value=q.po;e('sv-vendor').value=q.primary.name;e('sv-cost').value=q.result.primary;const type=q.vehicleType;e('sv-type').value=type==='travel-trailer'?'trailer':type.includes('rv')?'motorhome':type?'other':'';for(const id of ['sv-approved','sv-scheduled','sv-relayed','sv-verbal'])e(id).checked=false;render();});
 render();
 })();

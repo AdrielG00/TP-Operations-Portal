@@ -1,0 +1,9 @@
+(()=>{const e=id=>document.getElementById(id),money=n=>Number(n).toLocaleString('en-US',{style:'currency',currency:'USD'});const form=e('sd-form'),out=e('sd-output'),copy=e('sd-copy'),status=e('sd-status');function clear(){out.value='';copy.disabled=true;status.textContent='';}form.addEventListener('input',clear);form.addEventListener('reset',clear);form.addEventListener('submit',event=>{event.preventDefault();const cost=Number(e('sd-rate').value),eta=e('sd-eta').value.trim();if(!Number.isFinite(cost)||cost<=0||!eta){clear();status.textContent='Enter a positive vendor rate and ETA.';return;}
+ const disclaimer=`We are dispatching this tow for ${money(cost)} all-inclusive with an ETA of ${eta} as discussed. Pre-Approval is required for all additional funds requests - If anything is other than described, additional services requested or any other changes that would affect cost, please call for prior approval.
+*All GOA requests require notification while the driver is on scene along with photos of equipment on scene submitted to specialty@transitpros.com.
+*No payment will be issued without the following 4 requirements*
+1- Photos of where the keys were left. If there are no keys with the unit - Transit Pros must be notified prior to pickup for authorization. A rekey fee of $150 will be deducted from total pay if this is not provided.
+2- Photos of the driveshaft and all bolts on the floorboard(if driveshaft required removal).
+3- A detailed condition report with a minimum of 4 corner supporting photos.
+4- Signed or Stamped release document provided in dispatch email.`;
+out.value=disclaimer;copy.disabled=false;status.textContent='Disclaimer ready.';});copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(out.value);status.textContent='Copied.';}catch{out.focus();out.select();status.textContent='Select and copy the disclaimer manually.';}});})();
