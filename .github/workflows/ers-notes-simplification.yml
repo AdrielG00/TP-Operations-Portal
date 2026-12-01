@@ -1,0 +1,105 @@
+name: ERS selected vendor and concise notes
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ers-notes-simplification.yml'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: portal-ers-notes
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply ERS simplification
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('site/assets/ers-workspace.js');s=p.read_text()
+          def sub(a,b):
+           global s
+           assert s.count(a)==1, a[:100]
+           s=s.replace(a,b)
+          def span(a,b,new):
+           global s
+           i=s.index(a);j=s.index(b,i);s=s[:i]+new+s[j:]
+          span('function addVendor(){','function vehicleClass()', '''function addVendor(){const id=++serial,node=document.createElement('div');node.className='ers-vendor';node.dataset.vendor=id;node.innerHTML=`<div class="ers-grid"><label>Selected vendor name<input data-field="name" autocomplete="off"></label><label>Agreed all-in rate ($)<input type="number" min="0.01" step="0.01" data-field="cost"></label><label>ETA (minutes)<input type="number" min="0" step="1" data-field="eta"></label></div><input type="hidden" data-field="outcome" value="negotiated"><input type="hidden" data-field="details" value=""><label><input type="checkbox" data-field="select"> Confirm selected vendor and agreed rate / ETA</label><p data-field="indicator"></p>`;const r={id,node};rows.push(r);e('ers-vendors').append(node);function changed(ev){if(ev.target.dataset.field==='select')selected=ev.target.checked?id:null;else selected=null;render();}node.addEventListener('input',changed);node.addEventListener('change',changed);render();return r;}
+          ''')
+          span(' for(const r of rows){const q=quoted(r)', ' const plan=v(', ''' for(const r of rows){const cost=rowCost(r),status=r.node.querySelector('[data-field=indicator]');let label='';if(valid&&Number.isFinite(cost)&&cost>0){label=cost<=unit.tpg?`${money(unit.tpg-cost)} at / below TPG`:over(cost,unit.tpg)?`${money(cost-unit.tpg)} over TPG â€” external approval required`:`${money(cost-unit.tpg)} over TPG â€” within agent authority`;status.className=cost<=unit.tpg?'ers-ok':over(cost,unit.tpg)?'ers-block':'ers-warn';}status.textContent=label;const radio=r.node.querySelector('[data-field=select]');radio.disabled=!valid||!complete(r);if(radio.disabled&&selected===r.id)selected=null;radio.checked=selected===r.id;}
+           const chosen=rows.find(r=>r.id===selected),chosenOK=valid&&chosen&&complete(chosen);set('ers-vendor-status',chosenOK?`Selected: ${val(chosen,'name')} â€¢ ${money(rowCost(chosen))} â€¢ ${rowETA(chosen)} min`:'Enter and confirm the selected vendor. Log quote calls in the dispatch system.');
+          ''')
+          # Keep cost and ETA invalidation after VCR changes; hidden outcome always negotiated.
+          span(' for(const r of rows){if(val(r,\'outcome\')', '}unit=next;render();});', ''' for(const r of rows){for(const k of ['name','cost','eta'])r.node.querySelector(`[data-field="${k}"]`).value='';}''')
+          sub("e('ers-add').addEventListener('click',addVendor);",'')
+          span(' const unitNote=', ' for(const button of document.querySelectorAll', r''' const unitNote=unit?.unit?compactVCR(unit,valid):'';
+           e('ers-vcr-note').value=unitNote;
+           const revenue=finance&&finance.client!==null?finance.client+finance.base+finance.additional:null;
+           const margin=revenue!==null&&revenue>0&&finance.profit!==null?(finance.profit/revenue*100).toFixed(2)+'%':'Pending actual revenue';
+           const oopNote=chosenOK?[`Vendor: ${val(chosen,'name')}`,`Agreed rate: ${money(rowCost(chosen))}`,`ETA: ${rowETA(chosen)} minutes`,v('ers-client')?`Client: ${v('ers-client')}`:'',`Coverage: ${e('ers-plan').selectedOptions[0]?.textContent}`,finance?`Client billing: ${finance.client===null?'Pending actual billing':money(finance.client)}\nBase OOP: ${money(finance.base)}\n3.5% fee: ${money(finance.fee)}\nOOP total: ${money(finance.total)} â€” ${needPaid?(check('ers-paid')?'Collected (agent confirmed)':'Pending collection'):'No OOP due'}\nTP Profit: ${finance.profit===null?'Pending actual revenue':money(finance.profit)}\nTP Profit Margin: ${margin} (excluding processing fee)`:'Coverage calculation pending',needExtra?`Additional funds: ${money(finance.additional)} â€” ${check('ers-extra-ok')?'Approved externally':'Pending approval'}`:'',needApproval?`Over-TPG approval: ${check('ers-approval')?'Confirmed externally':'Pending'}`:'',`Coverage confirmation: ${check('ers-covered')?'Confirmed':'Pending'}`,...(unit.isBoat?[`Actual vendor equipment: ${v('ers-boat-equipment')||'Pending'}`,`Verified loaded dimensions and equipment capacity: ${v('ers-boat-dims')||'Pending'}`,`Confirmed handling and permit plan: ${v('ers-boat-plan')||'Pending'}`]:[]),`Equipment / logistics confirmation: ${check('ers-verified')&&boatVerificationOK?'Confirmed':'Pending'}`,`Status: ${ready?'Ready for dispatch':'Pending dispatch requirements'}`].filter(Boolean).join('\n'):'';e('ers-oop-note').value=oopNote;
+          ''')
+          # Dedicated compact formatter uses structured details plus only relevant verified note lines.
+          sub('root.TPERS={coverage,goal,over};',r'''function compactVCR(u,valid){
+           const out=[valid?'UNIT VERIFICATION':'VCR DRAFT â€” incomplete',`Unit: ${u.unit}`,`Service: ${u.serviceType||'Pending'}${non(u.serviceType)?'':` â€” ${u.miles} loaded miles`}`];
+           const add=x=>{if(x&&!out.some(y=>y.toLowerCase()===x.toLowerCase()))out.push(x);};
+           if(u.isBoat){for(const line of (u.logistics||'').split('\n'))if(line&&!/^Equipment requested:/i.test(line))add(line);if(!valid)add((u.missing||[]).join('; '));}
+           else {if(u.vehicleType)add(`Vehicle class: ${u.vehicleType}`);if(u.description||u.serviceDetails)add(`Disablement: ${[...(u.damage||[]),u.description||u.serviceDetails].filter(Boolean).join(' â€” ')}`);if(u.length)add(`Length: ${u.length} ft`);if(u.hitch)add(`Hitch: ${u.hitch}`);for(const [key,value] of Object.entries(u.details||{}))if(value)add(`${key}: ${value}`);
+           const seen=new Set();for(const raw of (u.notes||'').split('\n')){const line=raw.trim();if(!/^(?:VIN:|scene:|axles:|axle count:|confirmed axle count:|motorhome class:|manual class selected:|slides in:|can roll in neutral|air brakes:|air suspension:|front axle|rear axle|steer axle|drive axle|tag axle|front tire:|rear tire:|spare available:|brakes locked:|has power:|jacks lowered:|loaded:|trailer weight:|tractor length:|trailer length:|height:|wind fairing:|chain axle possible:|weight:|tow orientation:|towing orientation:|recommended towing orientation:|vendor confirmed|agent confirmed exception)/i.test(line))continue;if(/:\s*(?:Unknown|Pending|Not provided|Unavailable|Ignored - empty trailer)\s*$/i.test(line)&&!/^air (?:brakes|suspension):/i.test(line))continue; if(/^axles:/i.test(line)&&!/^axles:\s*\d+\s*\(confirmed\)/i.test(line))continue;let key=line.split(':')[0].toLowerCase().replace('manual class selected','motorhome class');if(seen.has(key))continue;seen.add(key);add(line);}
+           if(u.damageGate!=='no'&&u.damageGate)add('Equipment exception review required for reported damage.');}
+           add(`Equipment: ${valid?u.equipment:'Pending verification'}`);add(`TPG: ${valid?money(u.tpg):'Pending'}`);return out.join('\n');}
+          root.TPERS={coverage,goal,over,compactVCR};''')
+          p.write_text(s)
+          p=Path('site/ers.html');s=p.read_text()
+          for id in ['ers-vendor-note','ers-all-note']:
+           s,n=re.subn(r'<div><label>[^<]*<textarea id="'+id+r'"[^>]*></textarea></label><button[^>]*>[^<]*</button></div>','',s);assert n==1,id
+          s,n=re.subn(r'<button[^>]*id="ers-add"[^>]*>[^<]*</button>','',s);assert n==1
+          s=s.replace('Selected vendor &amp; OOP notes','Vendor &amp; Coverage notes').replace('Copy quote / OOP','Copy vendor &amp; coverage').replace('Start with TPG. Negotiate toward TPG; never disclose the internal $200 leeway.','Use TPG to source vendors. Enter only the selected vendor here; log calls in the dispatch system.').replace('rows="6" readonly></textarea></label><button','rows="12" readonly></textarea></label><button')
+          s,n=re.subn(r'(assets/ers-workspace\.js)(?:\?v=[^"\s]+)?(?=")',r'\g<1>?v=singlevendor1',s);assert n==1
+          s,n=re.subn(r'(assets/ers-workspace\.css)(?:\?v=[^"\s]+)?(?=")',r'\g<1>?v=singlevendor1',s);assert n==1
+          p.write_text(s)
+          p=Path('site/assets/ers-workspace.css');s=p.read_text();p.write_text(s+'\n.ers-note-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ers-note-grid textarea{min-height:18rem!important}@media(max-width:700px){.ers-note-grid{grid-template-columns:1fr!important}}\n')
+          PY
+      - name: Test pricing and notes
+        run: |
+          node --check site/assets/ers-workspace.js
+          node <<'JS'
+          const assert=require('node:assert/strict');require(process.cwd()+'/site/assets/ers-workspace.js');
+          const t=globalThis.TPERS;const f=t.coverage({plan:'500',service:'tow',miles:54,vehicle:'hd-rv',cost:565});assert.equal(f.profit,250);assert.equal(f.total,326.03);assert.equal(t.over(829,628),true);assert.equal(t.over(828,628),false);
+          const u={unit:'Coach',vehicleType:'hd-rv',serviceType:'tow',miles:54,length:40,description:'No start',damage:['Mechanical'],equipment:'HD Wrecker',tpg:628,damageGate:'no',notes:'AXLES: 3\nVIN: Not provided\nSlides in: Yes\nSlides in: Yes\nTPG: $628\nGVWR: Unknown'};const note=t.compactVCR(u,true);assert(!note.includes('AXLES: 3'));assert(!note.includes('GVWR'));assert.equal(note.match(/Slides in/g).length,1);assert.equal(note.match(/TPG:/g).length,1);
+          JS
+      - name: Browser regression tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ers-check" --no-audit --no-fund playwright@1.52.0
+          "$RUNNER_TEMP/ers-check/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8765 --directory site > /tmp/ers-http.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://localhost:8765/ers.html >/dev/null && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/ers-check/node_modules" node <<'JS'
+          const {chromium}=require('playwright');const assert=require('node:assert/strict');
+          (async()=>{const browser=await chromium.launch();try{const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://localhost:8765/ers.html');await page.locator('[data-field=name]').waitFor();assert.equal(await page.locator('.ers-vendor').count(),1);for(const id of ['ers-add','ers-vendor-note','ers-all-note'])assert.equal(await page.locator('#'+id).count(),0);await page.evaluate(()=>window.dispatchEvent(new CustomEvent('tp-ers-unit',{detail:{valid:true,unit:'Coach',vehicleType:'hd-rv',serviceType:'tow',miles:54,length:40,description:'No start',damage:['Mechanical'],equipment:'HD Wrecker',tpg:628,damageGate:'no',notes:'AXLES: 3\nSlides in: Yes\nSlides in: Yes',fingerprint:'test'}})));await page.locator('[data-field=name]').fill('ABC Towing');await page.locator('[data-field=cost]').fill('565');await page.locator('[data-field=eta]').fill('60');await page.locator('[data-field=select]').check();await page.locator('#ers-plan').selectOption('500');let note=await page.locator('#ers-oop-note').inputValue();assert.match(note,/\$326\.03/);assert.match(note,/TP Profit: \$250\.00/);assert.match(note,/30\.67%/);assert(!((await page.locator('#ers-vcr-note').inputValue()).includes('AXLES: 3')));assert.equal(await page.locator('#ers-copy-dispatch').isDisabled(),true);for(const id of ['ers-verified','ers-covered','ers-paid'])await page.locator('#'+id).check();assert.equal(await page.locator('#ers-copy-dispatch').isEnabled(),true);await page.locator('[data-field=cost]').fill('900');assert.equal(await page.locator('#ers-copy-dispatch').isDisabled(),true);await page.locator('[data-field=select]').check();assert.equal(await page.locator('#ers-approval-row').isVisible(),true);assert.equal(await page.locator('#ers-copy-dispatch').isDisabled(),true);assert.deepEqual(errors,[]);}finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
+          JS
+      - name: Commit only targeted files
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/assets/ers-workspace.js site/assets/ers-workspace.css site/ers.html
+          git diff --cached --stat
+          git commit -m 'Simplify ERS vendor entry and notes'
+          git push origin HEAD:main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
