@@ -1,0 +1,281 @@
+name: Specialty quoting and independent dispatch tools
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/specialty-process.yml']
+  workflow_dispatch:
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  specialty:
+    if: ${{ github.repository == 'AdrielG00/TP-Operations-Portal' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repair Specialty only
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Existing ERS and canonical VCR assets must be unchanged.
+          sha256sum site/legacy/backend.js site/legacy/test.js site/assets/tpg-engine.js site/assets/dispatch-policy.js site/ers.html site/legacy/home.html site/legacy/nontow.html site/cheat/optimized/cheat.js site/cheat/optimized/cheat.css source/cheat/src/pages/Verifications.js > "$RUNNER_TEMP/tp-integrity.sha256"
+          cat > "$RUNNER_TEMP/tp-fix.py" <<'TP_PATCH'
+          from pathlib import Path
+          import shutil,re
+          p=Path('site/specialty.html'); s=p.read_text()
+          def rep(a,b):
+           global s
+           assert s.count(a)==1,a
+           s=s.replace(a,b)
+          rep('<script defer src="assets/specialty-vcr.js"></script>','<script defer src="assets/specialty-vcr.js?v=5"></script><script defer src="cheat/specialty-unit/unit.js?v=5"></script><link rel="stylesheet" href="cheat/specialty-unit/unit.css?v=5">')
+          rep('src="assets/specialty-quote.js"','src="assets/specialty-quote.js?v=5"')
+          rep('href="assets/specialty.css"','href="assets/specialty.css?v=5"')
+          rep('<a href="#specialty-vcr">Specialty VCR / Step 2</a>','<a href="#unit-vcr">1. Unit VCR</a><a href="#quote-builder">2. Quote Builder</a><a href="#specialty-vcr">3. Post-approval Step 2</a><a href="#specialty-dispatch">4. Dispatch</a>')
+          rep('<section class="tp-section sq"><h2>Specialty Quote Builder</h2>','<section id="unit-vcr" class="tp-section"><h2>1. Unit VCR â€” equipment and TPG</h2><p>Complete the vehicle questions first. The live VCR recommendation and TPG feed the quote below. Use Continue to Specialty Quote to jump to vendor sourcing.</p><div id="specialty-unit-root"></div></section><section id="quote-builder" class="tp-section sq"><h2>2. Specialty Quote Builder</h2>')
+          rep('<h3>1. VCR pricing</h3>','<h3>VCR pricing / equipment</h3>')
+          rep('Switch to manual VCR pricing','Use standalone manual calculator')
+          rep('<div id="sq-manual">','<p id="sq-manual-choice"><button type="button" id="sq-manual-open">Use manual quick calculator</button> <a href="#unit-vcr">Go to Unit VCR</a></p><div id="sq-manual"><p>Use the Unit VCR above for equipment decisions. Manual pricing is retained for quick estimates only.</p><button type="button" id="sq-manual-close">Return to Unit VCR</button>')
+          rep('<h3>2. Vendor 1</h3>','<h3>Vendor 1</h3>')
+          rep('<h3>3. Vendor 2 / backup</h3>','<h3>Vendor 2 / backup</h3>')
+          rep('<h3>5. Client quote email</h3>','<h3>Client quote email</h3>')
+          rep('<h3>6. Internal Quote Template</h3>','<h3>Internal Quote Template</h3>')
+          rep('rows="5" readonly aria-label="Client quote"','rows="9" readonly aria-label="Client quote"')
+          rep('<h2>Specialty VCR / Step 2</h2>','<h2>3. Specialty Step 2 â€” after client approval</h2>')
+          rep('<div class="sq-panel"><h3>Specialty dispatch</h3>','<div id="specialty-dispatch" class="sq-panel"><h3>4. Specialty dispatch</h3>')
+          rep('Import vendor details from Quote Template','Import vendor details from Quote Builder')
+          rep('<p id="sq-status" role="status"></p>','<p id="sq-status" role="status" aria-live="polite"></p>')
+          rep('<p id="sq-backup-status" role="status"></p>','<p id="sq-backup-status" role="status" aria-live="polite"></p>')
+          p.write_text(s.replace('Ã¢â‚¬â€','â€”').replace('Ã¢â‚¬Â¢','â€¢'))
+          # Build a separate native VCR instance from the same source; do not alter the existing ERS bundle or source.
+          base=Path('source/cheat/src'); dest=Path('.tp-specialty-build/src'); shutil.copytree(base,dest,dirs_exist_ok=True)
+          p=dest/'pages/Verifications.js'; s=p.read_text()
+          anchor='  const sendToSpecialty = () => {'
+          assert s.count(anchor)==1
+          s=s.replace(anchor,'''  useEffect(() => {
+              const valid = !!form.vehicleType && ["tow", "split-tow"].includes(form.serviceType) && form.miles !== "" && Number.isFinite(Number(form.miles)) && Number(form.miles) >= 0 && Number.isFinite(form.liveTPG) && form.liveTPG > 0;
+              window.dispatchEvent(new CustomEvent("tp-specialty-unit", {detail: valid ? {version:1, createdAt:Date.now(), vehicleType:form.vehicleType, serviceType:form.serviceType, miles:Number(form.miles), tpg:form.liveTPG, equipment:form.dispatchType} : null}));
+            }, [form.vehicleType, form.serviceType, form.miles, form.liveTPG, form.dispatchType]);
+          ''' + anchor)
+          assert s.count('window.location.assign("../specialty.html?verification=1");')==1
+          s=s.replace('localStorage.setItem(\n      "verificationData",','sessionStorage.setItem(\n      "tp.specialty.unit.draft",')
+          s=s.replace('window.location.assign("../specialty.html?verification=1");','window.dispatchEvent(new CustomEvent("tp-specialty-unit", {detail: {version:1, createdAt:Date.now(), vehicleType:form.vehicleType, serviceType:form.serviceType, miles:Number(form.miles), tpg:form.liveTPG, equipment:form.dispatchType}}));\n      document.getElementById("quote-builder").scrollIntoView({behavior:"smooth"});')
+          # Remove ERS-specific buttons from this copy only.
+          s,n=re.subn(r'\s*<button type="button" className="button-secondary" onClick=\{\(\) => setTab\("rate"\)\}>[\s\S]*?</button>', '',s); assert n==1
+          s,n=re.subn(r'\s*<button type="button" onClick=\{sendToQuote\}[^\n]*>\s*Continue to Quote &amp; Coverage\s*</button>', '',s); assert n==1
+          p.write_text(s)
+          (dest/'specialty-entry.js').write_text('''import React from "react";
+          import { createRoot } from "react-dom/client";
+          import Verifications from "./pages/Verifications";
+          import "./index.css";
+          const node=document.getElementById("specialty-unit-root");
+          const root=createRoot(node);
+          function mount(){root.render(<Verifications key={Date.now()} setTab={()=>{}}/>);}
+          window.addEventListener("tp-specialty-reset",mount);
+          mount();
+          ''')
+          # Add explicit quote readiness and direct state transfer.
+          p=Path('site/assets/specialty-quote.js'); s=p.read_text()
+          assert 'let verified=null;' in s
+          s=s.replace('let verified=null;','let verified=null, unitSeen=false, manualMode=false;')
+          s=s.replace("el('sq-manual').hidden=!!verified;","el('sq-manual').hidden=!!verified||!manualMode;el('sq-manual-choice').hidden=!!verified||manualMode;")
+          s=s.replace("'Calculated using the shared VCR pricing engine'","manualMode?'Calculated using the shared VCR pricing engine':'Complete the Unit VCR above to populate equipment and TPG, or choose manual quick pricing.'")
+          s=s.replace("function calculateTPG(){if(verified)return verified.tpg;","function calculateTPG(){if(verified)return verified.tpg;if(!manualMode)return 0;")
+          s=s.replace("const qualified=el('sq-qualified').checked&&complete(s)&&s.name.toLowerCase()!==p.name.toLowerCase();", "const qualified=el('sq-qualified').checked&&!!s.name&&Number.isFinite(s.cost)&&s.cost>0&&s.name.toLowerCase()!==p.name.toLowerCase();")
+          start=s.index(' const reason=val(\'sq-reason\');'); end=s.index('\n async function copy',start)
+          s=s[:start]+''' const reason=val('sq-reason'), method=val('sq-method');
+           const missing=[]; if(!p.name)missing.push('Vendor 1 name');if(!p.pickup)missing.push('Vendor 1 pickup availability');if(!p.delivery)missing.push('Vendor 1 delivery availability');if(!r.eligible&&!reason)missing.push('reason for quoting without backup');
+           const backupMissing=[];if(!s.name)backupMissing.push('name');if(!(s.cost>0))backupMissing.push('cost');if(!s.pickup)backupMissing.push('pickup availability');if(!s.delivery)backupMissing.push('delivery availability');if(!el('sq-qualified').checked)backupMissing.push('equipment/availability confirmation');if(s.name&&s.name.toLowerCase()===p.name.toLowerCase())backupMissing.push('a different vendor');
+           if(!r.eligible&&!r.excluded){
+             let preview='';if(Number.isFinite(s.cost)&&s.cost>0){const draft=calculate(milesForPreview(),tpg,p.cost,s.cost,true);preview=draft.eligible?'Backup cost is within 15%; potential protected quote '+money(draft.quote)+'. ': 'Backup cost is outside 15% tolerance. ';}
+             set('sq-backup-status',preview+'Backup not yet qualified: '+backupMissing.join(', ')+'.');
+           }
+           function milesForPreview(){return verified?verified.miles:num('sq-miles');}
+           const first=r.swap?s:p, second=r.swap?p:s, miles=verified?verified.miles:num('sq-miles');
+           root.TPSpecialty.current={result:r,primary:first,backup:r.eligible?second:null,miles,vehicleType:verified?verified.vehicleType:val('sq-type'),equipment:val('sq-equipment'),po:val('sq-po')};
+           client=`Hello,\\n\\nPlease see below and advise if approved:\\n\\nPO/Unit #${val('sq-po')||'[enter PO]'}: ${money(r.quote)}\\nMileage: ${miles}\\nEquipment: ${val('sq-equipment')||'[confirm equipment]'}\\n\\nLet us know if this is approved and we will plan accordingly.`;
+           internal=note(r,{...p,name:p.name||'[vendor name]',pickup:p.pickup||'[pending]',delivery:p.delivery||'[pending]'},s,method||'Not yet quoted',reason||'Not confirmed');
+           el('sq-client').value=client;if(!r.eligible&&s.name)internal+='\\n- Additional vendor (not qualified for backup pricing): '+s.name+(Number.isFinite(s.cost)?' / '+money(s.cost):'');if(missing.length||!method||!el('sq-lead').checked)internal='DRAFT - incomplete, not approved or not yet quoted\\n'+internal;el('sq-note').value=internal;
+           el('sq-copy-note').disabled=false;
+           const sendMissing=[...missing];if(!val('sq-po'))sendMissing.push('PO / Unit #');if(!val('sq-equipment'))sendMissing.push('equipment');if(!el('sq-lead').checked)sendMissing.push('lead approval');if(!verified)sendMissing.push('confirmed Unit VCR pricing');
+           el('sq-copy-client').disabled=sendMissing.length>0;
+           set('sq-status',sendMissing.length?'Draft previews available. Before sending client quote: '+sendMissing.join(', ')+'.':'Client quote ready to copy. Select how the client was quoted to finalize internal notes.');}
+          ''' + s[end:]
+          s=s.replace("function render(){current=null;internal='';client='';", "function render(){current=null;root.TPSpecialty.current=null;internal='';client='';")
+          s=s.replace("el('sq-reset').addEventListener('click',()=>{verified=null;el('sq-form').reset();mode();render();set('sq-copy-status','');});", "el('sq-reset').addEventListener('click',()=>{verified=null;unitSeen=false;manualMode=false;el('sq-form').reset();window.dispatchEvent(new Event('tp-specialty-reset'));window.dispatchEvent(new Event('tp-specialty-reset-step2'));mode();render();set('sq-copy-status','');});")
+          # Auto-populate verified unit fields, clear prior approval when pricing materially changes.
+          anchor="importVCR();mode();render();"
+          assert s.count(anchor)==1
+          s=s.replace(anchor,'''window.addEventListener('tp-specialty-unit',event=>{
+           const x=event.detail;if(!x){if(unitSeen){verified=null;el('sq-equipment').value='';el('sq-type').value='';el('sq-miles').value='';el('sq-lead').checked=false;mode();render();}return;}
+           unitSeen=true;manualMode=false;const changed=!verified||['vehicleType','serviceType','miles','tpg','equipment'].some(k=>verified[k]!==x[k]);verified=x;
+           el('sq-miles').value=x.miles;el('sq-type').value=x.vehicleType;el('sq-service').value=x.serviceType;el('sq-equipment').value=x.equipment||'';
+           set('sq-verified-info',`${x.vehicleType} | ${x.miles} loaded miles | ${money(x.tpg)} TPG`);if(changed){el('sq-lead').checked=false;window.dispatchEvent(new Event('tp-specialty-quote-changed'));}mode();render();
+          });
+          el('sq-form').addEventListener('input',event=>{if(['sq-p-name','sq-p-cost','sq-b-name','sq-b-cost','sq-qualified','sq-miles','sq-type','sq-service','sq-hitch','sq-length','sq-special','sq-labor','sq-equipment','sq-po','sq-reason','sq-p-pickup','sq-p-delivery','sq-b-pickup','sq-b-delivery'].includes(event.target.id)){el('sq-lead').checked=false;render();window.dispatchEvent(new Event('tp-specialty-quote-changed'));}});
+          el('sq-manual-open').addEventListener('click',()=>{manualMode=true;mode();render();});
+          el('sq-manual-close').addEventListener('click',()=>{manualMode=false;el('sq-lead').checked=false;mode();render();document.getElementById('unit-vcr').scrollIntoView();});
+          importVCR();mode();render();''')
+          s=s.replace("verified=null;mode();render();});el('sq-reset')","verified=null;manualMode=true;el('sq-lead').checked=false;mode();render();window.dispatchEvent(new Event('tp-specialty-quote-changed'));});el('sq-reset')")
+          s=s.replace("el('sq-copy-note').addEventListener('click',()=>copy(internal))","el('sq-copy-note').addEventListener('click',()=>copy(internal))")
+          # Allow the retained manual calculator to be used for client quoting after explicit equipment confirmation, as previously supported.
+          s=s.replace("if(!verified)sendMissing.push('confirmed Unit VCR pricing');",'')
+          p.write_text(s.replace('Ã¢â‚¬â€','â€”').replace('Ã¢â‚¬Â¢','â€¢'))
+          p=Path('site/assets/specialty-vcr.js'); s=p.read_text()
+          start=s.index("e('sv-import').addEventListener('click',()=>{"); end=s.index('\nrender();',start)
+          s=s[:start]+'''e('sv-import').addEventListener('click',()=>{const q=window.TPSpecialty?.current;if(!q){e('sv-copy-status').textContent='Complete the Quote Builder first.';return;}e('sv-po').value=q.po;e('sv-vendor').value=q.primary.name;e('sv-cost').value=q.result.primary;const type=q.vehicleType;e('sv-type').value=type==='travel-trailer'?'trailer':type.includes('rv')?'motorhome':type?'other':'';for(const id of ['sv-approved','sv-scheduled','sv-relayed','sv-verbal'])e(id).checked=false;render();});''' + s[end:]
+          s=s.replace("if(completed)note=", "if(answered&&!completed)note=['Specialty Step 2 INCOMPLETE - NOT READY FOR DISPATCH:',...required.map(([id,label])=>`${label} ${v('sv-'+id)||'[pending]'}`)].join('\\n');\n if(completed)note=")
+          s=s.replace("e('sv-disclaimer').value=released?disclaimer:'';", "e('sv-disclaimer').value=vendor&&cost>0&&eta?disclaimer:'';")
+          s=s.replace("e('sv-copy-disclaimer').disabled=!released;", "e('sv-copy-disclaimer').disabled=!e('sv-disclaimer').value;")
+          s=s.replace("if(event.target.type!=='checkbox'){for(const id of ['sv-approved','sv-scheduled','sv-relayed'])e(id).checked=false;}", "if(event.target.type!=='checkbox'){const id=event.target.id;if(id==='sv-po')e('sv-approved').checked=false;if(['sv-vendor','sv-cost','sv-eta'].includes(id)){e('sv-scheduled').checked=false;e('sv-relayed').checked=false;}else if(id!=='sv-po'){e('sv-relayed').checked=false;}}")
+          s=s.replace("e('sv-reset').addEventListener('click',()=>{e('sv-form').reset();render();});", "e('sv-reset').addEventListener('click',()=>{e('sv-form').reset();render();});window.addEventListener('tp-specialty-reset-step2',()=>{e('sv-form').reset();render();});window.addEventListener('tp-specialty-quote-changed',()=>{for(const id of ['sv-approved','sv-scheduled','sv-relayed','sv-verbal'])e(id).checked=false;render();});")
+          s=s.replace("${note}\\n\\nSpecialty Disclaimer read verbally", "${note.replace('***PENDING DISPATCH AND UPDATE TO CLIENT***','***DISPATCH CONFIRMED â€” UPDATE CLIENT***')}\\n\\nSpecialty Disclaimer read verbally")
+          p.write_text(s)
+          p=Path('site/assets/specialty.css'); p.write_text(p.read_text()+'''\n#unit-vcr,#quote-builder,#specialty-vcr,#specialty-dispatch{scroll-margin-top:90px}#specialty-unit-root{min-width:0}#specialty-unit-root .container{max-width:none}#specialty-unit-root .verification-layout{min-width:0}#sq-status,#sq-backup-status{padding:10px;background:#eef4f8;border-radius:6px;line-height:1.5}#specialty-unit-root .verification-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#specialty-unit-root .verification-panel,#specialty-unit-root .verification-output{position:static}#specialty-unit-root .script-output{min-height:300px}#specialty-unit-root input,#specialty-unit-root select,#specialty-unit-root textarea{max-width:100%;min-width:0}#specialty-unit-root .field-grid,#specialty-unit-root .split-layout{min-width:0}@media(max-width:1100px){#specialty-unit-root .verification-layout{grid-template-columns:minmax(0,1fr)}}@media(max-width:600px){#specialty-unit-root .field-grid,#specialty-unit-root .split-layout{grid-template-columns:minmax(0,1fr)}#specialty-unit-root .card{padding:14px}}''')
+
+          # Restructure the repaired candidate into independent quote, post-approval and disclaimer tools.
+          p=Path('site/specialty.html'); s=p.read_text()
+          a=s.index('<section id="specialty-vcr"'); b=s.index('<section class="tp-section"><h2>Workspace tools</h2>',a)
+          step=s[a:b]; s=s[:a]+s[b:]
+          s=s.replace('<script defer src="assets/specialty-vcr.js?v=5"></script>','')
+          s=s.replace('<a href="#specialty-vcr">3. Post-approval Step 2</a><a href="#specialty-dispatch">4. Dispatch</a>','<a href="specialty-step2.html">Post-approval Step 2</a><a href="specialty-disclaimer.html">Dispatch Disclaimer</a>')
+          s=s.replace('<p>Transport quoting, specialty equipment and procedures.</p>','<p>Build the move in your dispatch system, enter client-provided unit details in VCR, source vendors, quote the client, then place the move on Hold / Pending Approval.</p>')
+          s=s.replace('<h2>1. Unit VCR â€” equipment and TPG</h2>','<h2>1. Unit VCR â€” client-provided information</h2>')
+          s=s.replace('<p>Complete the vehicle questions first. The live VCR recommendation and TPG feed the quote below. Use Continue to Specialty Quote to jump to vendor sourcing.</p>','<p>After building the move and entering client-provided details in the dispatch system, use the unit information here to determine equipment and TPG before calling vendors. Continue to Specialty Quote when ready.</p>')
+          s=s.replace('<h2>2. Specialty Quote Builder</h2>','<h2>2. Source vendors and quote client</h2>')
+          s=s.replace('<p>After quoting: update client quote in Details, copy internal Quote Template, set Hold / Pending Approval with vendor name.</p>','<p>After sending the quote, select how the client was quoted, copy the internal note, update the client quote in Details and set Hold / Pending Approval.</p>')
+          s=s.replace('<h3>Internal Quote Template</h3>','<h3>3. Internal Quote Template / Hold</h3>')
+          s=s.replace('<p id="sq-copy-status" role="status"></p>','<p id="sq-copy-status" role="status"></p><p><strong>End of quoting workflow.</strong> Record the quote and vendor in the move, set Hold / Pending Approval, and return when the client approves. No dispatch information is required now.</p><p><a href="specialty-step2.html">Post-approval Step 2</a> Â· <a href="specialty-disclaimer.html">Standalone Dispatch Disclaimer</a></p>')
+          s=s.replace('assets/specialty-quote.js?v=5','assets/specialty-quote.js?v=6').replace('assets/specialty.css?v=5','assets/specialty.css?v=6').replace('specialty-unit/unit.js?v=5','specialty-unit/unit.js?v=6').replace('specialty-unit/unit.css?v=5','specialty-unit/unit.css?v=6')
+          p.write_text(s)
+          # A note explicitly distinguishes the vendor used for pricing from the recommended primary.
+          p=Path('site/assets/specialty-quote.js'); q=p.read_text()
+          old="if(missing.length||!method||!el('sq-lead').checked)internal='DRAFT - incomplete, not approved or not yet quoted\\n'+internal;el('sq-note').value=internal;"
+          new='''const basisVendor=r.eligible?second:first;
+                     internal+='\\n- Vendor quoted off: '+(basisVendor.name||'[vendor name]')+' / '+money(r.basis);
+                     if(r.eligible&&(!second.pickup||!second.delivery))missing.push('backup pickup/delivery availability');
+                     if(!val('sq-po'))missing.push('PO / Unit #');if(!val('sq-equipment'))missing.push('equipment');
+                     const finalized=!missing.length&&!!method&&el('sq-lead').checked;
+                     internal=finalized?internal+'\\n- Status: HOLD - PENDING APPROVAL': 'DRAFT - incomplete, not approved or not yet quoted\\n'+internal;
+                     el('sq-note').value=internal;'''
+          assert q.count(old)==1; q=q.replace(old,new)
+          # Keep draft output visible; final note labels must not claim the client was quoted prematurely.
+          q=q.replace("const sendMissing=[...missing];if(!val('sq-po'))sendMissing.push('PO / Unit #');if(!val('sq-equipment'))sendMissing.push('equipment');", "const sendMissing=[...missing];")
+          q=q.replace("'Client quote ready to copy. Select how the client was quoted to finalize internal notes.'", "(method?'Quote note ready. Update Details and set Hold / Pending Approval.':'Client quote ready to copy. Select how the client was quoted to finalize internal notes.')")
+          # Show missing backup dates with placeholders rather than empty note lines.
+          q=q.replace("s,method||'Not yet quoted'", "{...s,pickup:s.pickup||'[pending]',delivery:s.delivery||'[pending]'},method||'Not yet quoted'")
+          # Reset the quote without altering any separate post-approval tool.
+          q=q.replace("window.dispatchEvent(new Event('tp-specialty-reset-step2'));",'').replace("window.dispatchEvent(new Event('tp-specialty-quote-changed'));",'')
+          p.write_text(q)
+          # Extract just the pickup verification card, no dispatch linkage or quote state.
+          cut=step.index('<div id="specialty-dispatch"'); step=step[:cut]+'<p id="sv-copy-status" role="status"></p><button id="sv-reset" type="button">Reset Step 2</button></form></section>'
+          step=step.replace('<h2>3. Specialty Step 2 â€” after client approval</h2>','<h2>Specialty Step 2 â€” after client approval</h2>')
+          step=step.replace('<label>PO / Unit #<input id="sv-po"></label>','<label>PO / Unit #<input id="sv-po"></label><label class="sq-check"><input type="checkbox" id="sv-approved"> Client approval received; release uploaded; PO and contact details updated</label>')
+          # Build independent pages with the same portal chrome, no quote/VCR dependencies.
+          head=s[:s.index('<main class="tp-dashboard">')]
+          head=re.sub(r'<script[^>]*></script>','',head);head=re.sub(r'<link rel="stylesheet" href="cheat/specialty-unit/[^>]+>','',head)
+          head=head.replace('href="#unit-vcr"','href="specialty.html#unit-vcr"').replace('href="#quote-builder"','href="specialty.html#quote-builder"').replace('href="specialty.html" aria-current="page"','href="specialty.html"')
+          head=head.replace('Operations / Specialty Workspace','Operations / Specialty')
+          footer='</main></body></html>'
+          Path('site/specialty-step2.html').write_text(head.replace('</head>','<script defer src="assets/specialty-step2.js?v=6"></script></head>')+'<main class="tp-dashboard">'+step+footer)
+          # Retain original verification questions and conditional logic; remove all dispatch dependencies.
+          v=Path('site/assets/specialty-vcr.js').read_text()
+          a=v.index(' const vendor=v(\'sv-vendor\')'); b=v.index(" e('sv-status').textContent",a)
+          v=v[:a]+v[b:]
+          v=v.replace(",['sv-copy-disclaimer','sv-disclaimer'],['sv-copy-dispatch','sv-dispatch']",'')
+          a=v.index("e('sv-form').addEventListener('input'");v=v[:a]+'''e('sv-form').addEventListener('input',render);e('sv-form').addEventListener('change',render);e('sv-form').addEventListener('submit',x=>x.preventDefault());e('sv-reset').addEventListener('click',()=>{e('sv-form').reset();e('sv-copy-status').textContent='';render();});render();})();\n'''
+          Path('site/assets/specialty-step2.js').write_text(v)
+          # Standalone disclaimer: exact Specialty SOP wording, only rate and ETA.
+          disclaimer_page='''<main class="tp-dashboard"><section class="tp-hero"><h1>Specialty Dispatch Disclaimer</h1><p>Use when ready to dispatch, even days after quoting. No saved quote, VCR, vendor record or Step 2 data is required.</p></section><section class="tp-section sq"><form id="sd-form" autocomplete="off"><div class="sq-panel"><label>All-in vendor rate ($)<input id="sd-rate" type="number" min="0.01" step="0.01" required></label><label>ETA / appointment date and time<input id="sd-eta" required placeholder="e.g. Tuesday, December 8 at 9 AM"></label><button type="submit" id="sd-generate">Generate Disclaimer</button><p id="sd-status" role="status"></p><textarea id="sd-output" rows="13" readonly aria-label="Specialty dispatch disclaimer"></textarea><button id="sd-copy" type="button" disabled>Copy Disclaimer</button> <button id="sd-reset" type="reset">Reset</button><p>Read the disclaimer verbally before sending paperwork. Complete applicable approval, pickup and delivery requirements in the dispatch system.</p></div></form></section></main></body></html>'''
+          Path('site/specialty-disclaimer.html').write_text(head.replace('</head>','<script defer src="assets/specialty-disclaimer.js?v=6"></script></head>')+disclaimer_page)
+          # Reuse verbatim disclaimer from the existing SOP-derived generator.
+          oldjs=Path('site/assets/specialty-vcr.js').read_text(); a=oldjs.index(' const disclaimer=`'); b=oldjs.index('`;',a)+2
+          body=oldjs[a:b]
+          js='''(()=>{const e=id=>document.getElementById(id),money=n=>Number(n).toLocaleString('en-US',{style:'currency',currency:'USD'});const form=e('sd-form'),out=e('sd-output'),copy=e('sd-copy'),status=e('sd-status');function clear(){out.value='';copy.disabled=true;status.textContent='';}form.addEventListener('input',clear);form.addEventListener('reset',clear);form.addEventListener('submit',event=>{event.preventDefault();const cost=Number(e('sd-rate').value),eta=e('sd-eta').value.trim();if(!Number.isFinite(cost)||cost<=0||!eta){clear();status.textContent='Enter a positive vendor rate and ETA.';return;}
+          '''+body+'''\nout.value=disclaimer;copy.disabled=false;status.textContent='Disclaimer ready.';});copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(out.value);status.textContent='Copied.';}catch{out.focus();out.select();status.textContent='Select and copy the disclaimer manually.';}});})();'''
+          Path('site/assets/specialty-disclaimer.js').write_text(js)
+
+          TP_PATCH
+          cat > "$RUNNER_TEMP/tp-test.cjs" <<'TP_TEST'
+          const assert=require('node:assert/strict');
+          require(process.cwd()+'/site/assets/specialty-quote.js');const c=globalThis.TPSpecialty.calculate;
+          for(const [m,base,bonus] of [[0,75,50],[20,75,50],[20.01,150,100],[50,150,100],[50.01,200,100],[150,200,100],[150.01,250,100]]){assert.equal(c(m,1000,800,0,false).base,base);assert.equal(c(m,1000,800,0,false).surplus,bonus);assert.equal(c(m,800,800,0,false).surplus,0)}
+          assert.equal(c(100,1000,800,920,true).eligible,true);assert.equal(c(100,1000,800,920.01,true).eligible,false);assert.equal(c(100,1000,800,900,true).quote,1200);assert.equal(c(100,1000,900,800,true).primary,800);assert.equal(c(100,1000,900,800,false).primary,900);
+          if(process.env.PLAYWRIGHT_MODULE)(async()=>{const {chromium}=require(process.env.PLAYWRIGHT_MODULE);const browser=await chromium.launch();try{
+          for(const viewport of [{width:1366,height:768},{width:390,height:844}]){
+          const context=await browser.newContext({viewport,permissions:['clipboard-read','clipboard-write']});const p=await context.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto('http://127.0.0.1:8765/specialty.html');
+          assert.equal(await p.locator('#sq-manual').isVisible(),false);
+          await p.locator('#unit-vcr #serviceType').selectOption('tow');await p.locator('#unit-vcr #vehicleType').selectOption('hd');await p.locator('#unit-vcr #miles').fill('100');await p.waitForFunction(()=>document.getElementById('sq-miles').value==='100'&&document.getElementById('sq-miles').disabled);
+          const tpg=Number((await p.locator('#sq-tpg').innerText()).replace(/[^\d.]/g,''));assert.ok(tpg>0);assert.ok(await p.locator('#sq-equipment').inputValue());assert.match(await p.locator('#unit-vcr .summary-chip').first().innerText(),new RegExp('TPG \\$'+tpg+'$'));
+          assert.ok(await p.evaluate(()=>document.querySelector('#unit-vcr').compareDocumentPosition(document.querySelector('#quote-builder')) & Node.DOCUMENT_POSITION_FOLLOWING));
+          await p.getByRole('button',{name:'Continue to Specialty Quote'}).click();assert.ok(p.url().endsWith('/specialty.html'));
+          const a=Math.max(1,Math.floor(tpg*.7)), b=Math.floor(a*1.1), money=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});for(const [id,value] of Object.entries({'sq-p-name':'Vendor A','sq-p-cost':String(a),'sq-p-pickup':'Mon','sq-p-delivery':'Tue','sq-b-name':'Vendor B','sq-b-cost':String(b)}))await p.fill('#'+id,value);
+          assert.match(await p.locator('#sq-backup-status').innerText(),/pickup availability/);assert.match(await p.locator('#sq-backup-status').innerText(),/potential protected quote/);assert.match(await p.locator('#sq-note').inputValue(),/Vendor B/);assert.match(await p.locator('#sq-note').inputValue(),/DRAFT/);assert.match(await p.locator('#sq-client').inputValue(),/Please see below/);
+          for(const [id,value] of Object.entries({'sq-b-pickup':'Mon','sq-b-delivery':'Tue','sq-po':'12345'}))await p.fill('#'+id,value);await p.check('#sq-qualified');assert.match(await p.locator('#sq-backup-status').innerText(),/Qualified backup/);assert.equal(await p.locator('#sq-price').innerText(),money(b+300));assert.equal(await p.locator('#sq-primary').innerText(),money(b+300-a));assert.equal(await p.locator('#sq-backup').innerText(),money(300));assert.match(await p.locator('#sq-note').inputValue(),/Backup vendor: Vendor B/);assert.match(await p.locator('#sq-client').inputValue(),/PO\/Unit #12345/);assert.doesNotMatch(await p.locator('#sq-client').inputValue(),/Vendor A|Vendor B|profit/i);assert.equal(await p.locator('#sq-copy-client').isDisabled(),true);await p.check('#sq-lead');assert.equal(await p.locator('#sq-copy-client').isDisabled(),false);await p.click('#sq-copy-client');await p.waitForFunction(()=>document.getElementById('sq-copy-status').textContent==='Copied.');assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),await p.locator('#sq-client').inputValue());await p.selectOption('#sq-method','emailed');assert.match(await p.locator('#sq-note').inputValue(),/emailed/);assert.doesNotMatch(await p.locator('#sq-note').inputValue(),/^DRAFT/);await p.click('#sq-copy-note');assert.match(await p.evaluate(()=>navigator.clipboard.readText()),/Backup vendor: Vendor B/);
+          assert.match(await p.locator('#sq-note').inputValue(),/Vendor quoted off: Vendor B/);assert.match(await p.locator('#sq-note').inputValue(),/HOLD - PENDING APPROVAL/);assert.equal(await p.locator('#sv-form').count(),0);
+                    await p.fill('#sq-b-cost',String(Math.ceil(a*1.16)));assert.match(await p.locator('#sq-backup-status').innerText(),/exceeds 15%/);assert.equal(await p.locator('#sq-copy-client').isDisabled(),true);
+          await p.fill('#sq-b-cost',String(Math.ceil(a*.95)));assert.match(await p.locator('#sq-note').inputValue(),/Vendor name: Vendor B/);
+          await p.click('#sq-reset');assert.equal(await p.locator('#sq-note').inputValue(),'');await p.waitForFunction(()=>document.getElementById('vehicleType').value==='');
+          await p.click('#sq-manual-open');assert.equal(await p.locator('#sq-manual').isVisible(),true);await p.selectOption('#sq-type','ld');await p.fill('#sq-miles','20');assert.equal(await p.locator('#sq-tpg').innerText(),'$110.00');assert.deepEqual(errors,[]);await context.close();
+                    const standalone=await browser.newContext({viewport,permissions:['clipboard-read','clipboard-write']});const d=await standalone.newPage();const standaloneErrors=[];d.on('pageerror',e=>standaloneErrors.push(e.message));await d.goto('http://127.0.0.1:8765/specialty-disclaimer.html');assert.equal(await d.locator('#sd-copy').isDisabled(),true);await d.fill('#sd-rate','1650');await d.fill('#sd-eta','Tuesday 9 AM');await d.click('#sd-generate');assert.match(await d.locator('#sd-output').inputValue(),/\$1,650\.00 all-inclusive with an ETA of Tuesday 9 AM/);assert.match(await d.locator('#sd-output').inputValue(),/specialty@transitpros.com/);assert.match(await d.locator('#sd-output').inputValue(),/minimum of 4 corner/);await d.click('#sd-copy');await d.waitForFunction(()=>document.getElementById('sd-status').textContent==='Copied.');assert.equal(await d.evaluate(()=>navigator.clipboard.readText()),await d.locator('#sd-output').inputValue());await d.fill('#sd-rate','1750');assert.equal(await d.locator('#sd-output').inputValue(),'');assert.equal(await d.locator('#sd-copy').isDisabled(),true);
+                    await d.goto('http://127.0.0.1:8765/specialty-step2.html');await d.selectOption('#sv-type','trailer');await d.fill('#sv-hitch','Ball');assert.equal(await d.locator('#sv-ball').isVisible(),true);await d.selectOption('#sv-outcome','no-answer');await d.fill('#sv-attempt','2026-11-30T09:00');await d.fill('#sv-attempt-note','Called office');assert.match(await d.locator('#sv-note').inputValue(),/No Answer/);await d.selectOption('#sv-outcome','answered');await d.selectOption('#sv-type','other');for(const id of ['contact','hours','access','instructions'])await d.fill('#sv-'+id,'Confirmed');for(const id of ['address','ready','balance','ahead','keys','operable','tires','axles','damage','shaft'])await d.selectOption('#sv-'+id,id==='keys'?'No':'Yes');assert.match(await d.locator('#sv-note').inputValue(),/Specialty Step 2 Complete/);await d.fill('#sv-po','12345');await d.check('#sv-approved');assert.match(await d.locator('#sv-client-update').inputValue(),/12345/);assert.deepEqual(standaloneErrors,[]);await standalone.close();console.log('Full Specialty browser workflow passed',viewport);
+          }
+          }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
+          TP_TEST
+          python3 "$RUNNER_TEMP/tp-fix.py"
+          node --check site/assets/specialty-quote.js
+          node --check site/assets/specialty-vcr.js
+          node --check site/assets/specialty-step2.js
+          node --check site/assets/specialty-disclaimer.js
+          node "$RUNNER_TEMP/tp-test.cjs"
+      - name: Install dependencies and build native Unit VCR
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/tp-deps" --no-audit --no-fund esbuild@0.25.5 react@19.1.1 react-dom@19.1.1 axios@1.11.0 playwright@1.52.0
+          node <<'BUILD_JS'
+          const path=require('node:path');
+          const deps=path.join(process.env.RUNNER_TEMP,'tp-deps/node_modules');
+          require(path.join(deps,'esbuild')).build({bundle:true,minify:true,platform:'browser',target:'es2020',nodePaths:[deps],define:{'process.env.NODE_ENV':'"production"'},entryPoints:['.tp-specialty-build/src/specialty-entry.js'],outfile:'site/cheat/specialty-unit/unit.js',format:'iife',loader:{'.js':'jsx'},jsx:'automatic'}).catch(e=>{console.error(e);process.exit(1)});
+          BUILD_JS
+          "$RUNNER_TEMP/tp-deps/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test complete browser workflow and ERS integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory site > "$RUNNER_TEMP/tp-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/specialty.html >/dev/null && break; sleep 1; done
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/tp-deps/node_modules/playwright" node "$RUNNER_TEMP/tp-test.cjs"
+          sha256sum -c "$RUNNER_TEMP/tp-integrity.sha256"
+      - name: Commit only validated Specialty changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/specialty.html site/specialty-step2.html site/specialty-disclaimer.html site/assets/specialty-step2.js site/assets/specialty-disclaimer.js site/assets/specialty-quote.js site/assets/specialty-vcr.js site/assets/specialty.css site/cheat/specialty-unit/unit.js site/cheat/specialty-unit/unit.css
+          if ! git diff --cached --quiet; then
+            git commit -m 'Separate Specialty quoting from post-approval and dispatch'
+            git push origin HEAD:refs/heads/main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: specialty
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
