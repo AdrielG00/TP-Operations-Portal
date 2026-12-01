@@ -1,0 +1,154 @@
+name: Add Specialty VCR and communication templates
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/specialty-vcr.yml']
+  workflow_dispatch:
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  specialty:
+    if: ${{ github.repository == 'AdrielG00/TP-Operations-Portal' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare Specialty VCR and email
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s PORTAL-SPECIALTY-REPORT.json
+          sha256sum site/legacy/backend.js site/legacy/test.js site/assets/tpg-engine.js site/assets/dispatch-policy.js site/ers.html site/legacy/home.html site/legacy/nontow.html > /tmp/tp-ers.sha256
+          cat > /tmp/tp-specialty-vcr.html <<'TP_EOF'
+          <section id="specialty-vcr" class="tp-section sq"><h2>Specialty VCR / Step 2</h2><p>Use after client approval. Document pickup verification before dispatch.</p><form id="sv-form" autocomplete="off"><div class="sq-panel"><h3>Pickup verification</h3><label>Call outcome<select id="sv-outcome"><option value="answered">Spoke to pickup location</option><option value="no-answer">No answer</option></select></label><label>Unit type<select id="sv-type"><option value="">Select</option><option value="other">Other vehicle</option><option value="motorhome">Motorhome</option><option value="trailer">Travel trailer</option></select></label><div class="sq-grid" id="sv-fields"></div><label>Attempt date/time (if no answer)<input id="sv-attempt" type="datetime-local"></label><label>Attempt details (if no answer)<input id="sv-attempt-note"></label><p id="sv-status" role="status"></p><label>PO / Unit #<input id="sv-po"></label><textarea id="sv-note" rows="16" readonly aria-label="Specialty move note"></textarea><button type="button" id="sv-copy" disabled>Copy Move Note</button><textarea id="sv-client-update" rows="5" readonly aria-label="Client update"></textarea><button type="button" id="sv-copy-update" disabled>Copy Client Update</button></div><div class="sq-panel"><h3>Specialty dispatch</h3><button type="button" id="sv-import">Import vendor details from Quote Template</button><div class="sq-grid"><label>Assigned vendor<input id="sv-vendor"></label><label>All-in vendor quote ($)<input id="sv-cost" type="number" min=".01" step=".01"></label><label>ETA / appointment date and time<input id="sv-eta"></label></div><label class="sq-check"><input type="checkbox" id="sv-approved"> Client approval received; release uploaded; PO and contact details updated</label><label class="sq-check"><input type="checkbox" id="sv-scheduled"> Pickup and delivery scheduled, or applicable auction details confirmed</label><label class="sq-check"><input type="checkbox" id="sv-relayed"> Special instructions, equipment and any verification exceptions (including missing keys) resolved or authorized and confirmed with vendor</label><textarea id="sv-disclaimer" rows="12" readonly aria-label="Specialty disclaimer"></textarea><button type="button" id="sv-copy-disclaimer" disabled>Copy Specialty Disclaimer</button><label class="sq-check"><input type="checkbox" id="sv-verbal"> Specialty disclaimer read verbally before sending paperwork</label><textarea id="sv-dispatch" rows="12" readonly aria-label="Final dispatch note"></textarea><button type="button" id="sv-copy-dispatch" disabled>Copy Final Dispatch Note</button><p>After assignment: update client with ETA, contact pickup and delivery, document who you spoke to, and follow up 24 hours before pickup.</p></div><p id="sv-copy-status" role="status"></p><button id="sv-reset" type="button">Reset Specialty VCR</button></form></section>
+          TP_EOF
+          cat > site/assets/specialty-vcr.js <<'TP_EOF'
+          (function(){
+          const e=id=>document.getElementById(id), v=id=>e(id).value.trim(), checked=id=>e(id).checked;
+          const fields=[
+          ['contact','Spoke To','text'],['address','Pickup Address Verified?','yn'],['ready','Unit is ready?','yn'],['balance','No balance due?','yn'],['hours','Hours of Operation?','text'],['ahead','Call ahead needed?','yn'],['keys','Has Keys?','yn'],['keyloc','Are keys in the unit or in the office?','text'],['operable','Operable?','yn'],['tires','Tires are up and holding air?','yn'],['axles','Axles are rolling freely?','yn'],['damage','Listed Damages verified?','yn'],['access','Is the unit accessible with HD equipment or will any winching be needed?','text'],['shaft','Driveshaft connected?','yn'],['instructions','Any special instructions for pickup?','text'],['slides','Are the slides in?','yn'],['hitch','Confirm Hitch Type','text'],['ball','Ball Hitch Size?','text']];
+          for(const [id,label,kind] of fields){const l=document.createElement('label');l.textContent=label; l.id='sv-row-'+id; const f=document.createElement(kind==='yn'?'select':'input');f.id='sv-'+id;if(kind==='yn')for(const x of ['','Yes','No','N/A','Unknown']){const o=document.createElement('option');o.value=x;o.textContent=x||'Select';f.append(o);}else f.placeholder='Enter details / N/A';l.append(f);e('sv-fields').append(l);}
+          const money=n=>Number(n).toLocaleString('en-US',{style:'currency',currency:'USD'});
+          function active(id){const type=v('sv-type');if(id==='keyloc')return v('sv-keys')==='Yes';if(id==='slides')return ['motorhome','trailer'].includes(type);if(id==='hitch')return type==='trailer';if(id==='ball')return type==='trailer'&&/ball/i.test(v('sv-hitch'));return true;}
+          function render(){
+           const answered=v('sv-outcome')==='answered'; e('sv-fields').hidden=!answered;
+           for(const [id] of fields)e('sv-row-'+id).hidden=!active(id);
+           const required=fields.filter(([id])=>active(id));
+           const completed=answered&&!!v('sv-type')&&required.every(([id])=>v('sv-'+id)&&v('sv-'+id)!=='Unknown');
+           const clear=completed&&['address','ready','balance','damage'].every(id=>v('sv-'+id)==='Yes');
+           const attempt=v('sv-attempt'), detail=v('sv-attempt-note');
+           let note='';
+           if(v('sv-outcome')==='no-answer'&&attempt&&detail){const dt=new Date(attempt);if(Number.isFinite(dt.getTime()))note=`Specialty Step 2 Attempt - No Answer\nAttempt: ${dt.toLocaleString()}\nDetails: ${detail}\nNext attempt: ${new Date(dt.getTime()+10800000).toLocaleString()}`;}
+           if(completed)note=['Specialty Step 2 Complete:',...required.map(([id,label])=>`${label} ${v('sv-'+id)}`), '',clear?'***PENDING DISPATCH AND UPDATE TO CLIENT***':'***HOLD - PICKUP VERIFICATION EXCEPTION; RESOLVE BEFORE DISPATCH***'].join('\n');
+           e('sv-client-update').value=clear&&v('sv-po')&&checked('sv-approved')?`Hello,\n\nPO/Unit #${v('sv-po')}: Pickup verification is complete. We are coordinating dispatch and will provide an ETA once confirmed.\n\nThank you.`:'';e('sv-copy-update').disabled=!e('sv-client-update').value;e('sv-note').value=note;e('sv-copy').disabled=!note;
+           const vendor=v('sv-vendor'), cost=Number(v('sv-cost')), eta=v('sv-eta');
+           const released=clear&&checked('sv-approved')&&checked('sv-scheduled')&&checked('sv-relayed')&&!!vendor&&!!v('sv-cost')&&Number.isFinite(cost)&&cost>0&&!!eta;
+           const disclaimer=`We are dispatching this tow for ${money(cost)} all-inclusive with an ETA of ${eta} as discussed. Pre-Approval is required for all additional funds requests - If anything is other than described, additional services requested or any other changes that would affect cost, please call for prior approval.
+          *All GOA requests require notification while the driver is on scene along with photos of equipment on scene submitted to specialty@transitpros.com.
+          *No payment will be issued without the following 4 requirements*
+          1- Photos of where the keys were left. If there are no keys with the unit - Transit Pros must be notified prior to pickup for authorization. A rekey fee of $150 will be deducted from total pay if this is not provided.
+          2- Photos of the driveshaft and all bolts on the floorboard(if driveshaft required removal).
+          3- A detailed condition report with a minimum of 4 corner supporting photos.
+          4- Signed or Stamped release document provided in dispatch email.`;
+           e('sv-disclaimer').value=released?disclaimer:'';e('sv-copy-disclaimer').disabled=!released;
+           e('sv-dispatch').value=released&&checked('sv-verbal')?`Specialty Dispatch:\nVendor: ${vendor}\nVendor quote: ${money(cost)}\nETA: ${eta}\n${note}\n\nSpecialty Disclaimer read verbally prior to paperwork.\n${disclaimer}`:'';
+           e('sv-copy-dispatch').disabled=!e('sv-dispatch').value;
+           e('sv-status').textContent=completed?(clear?'Step 2 complete. Confirm scheduling and approval before dispatch.':'Verification exception: resolve before dispatch.'):'Complete the applicable questions or document a no-answer attempt.';
+          }
+          async function copy(id){try{await navigator.clipboard.writeText(e(id).value);e('sv-copy-status').textContent='Copied.';}catch{e('sv-copy-status').textContent='Select and copy the text manually.';}}
+          for(const [button,out] of [['sv-copy','sv-note'],['sv-copy-update','sv-client-update'],['sv-copy-disclaimer','sv-disclaimer'],['sv-copy-dispatch','sv-dispatch']])e(button).addEventListener('click',()=>copy(out));
+          e('sv-form').addEventListener('input',event=>{if(event.target.id!=='sv-verbal')e('sv-verbal').checked=false;if(event.target.type!=='checkbox'){for(const id of ['sv-approved','sv-scheduled','sv-relayed'])e(id).checked=false;}render();});e('sv-form').addEventListener('change',render);e('sv-form').addEventListener('submit',x=>x.preventDefault());e('sv-reset').addEventListener('click',()=>{e('sv-form').reset();render();});
+          e('sv-import').addEventListener('click',()=>{e('sv-po').value=e('sq-po').value;const n=e('sq-note').value;const name=n.match(/^- Vendor name: (.+)$/m), cost=n.match(/^- Vendor quote: \$([\d,.]+)$/m);if(name&&cost){e('sv-vendor').value=name[1];e('sv-cost').value=cost[1].replace(/,/g,'');}const type=e('sq-type').value;e('sv-type').value=type==='travel-trailer'?'trailer':type.includes('rv')?'motorhome':type?'other':'';render();});
+          render();
+          })();
+          TP_EOF
+          cat > /tmp/tp-patch.py <<'TP_EOF'
+          from pathlib import Path
+          p=Path('site/specialty.html')
+          s=p.read_text()
+          def replace(a,b):
+           global s
+           assert s.count(a)==1,a
+           s=s.replace(a,b)
+          replace('<script defer src="assets/specialty-quote.js"></script>', '<script defer src="assets/specialty-quote.js"></script><script defer src="assets/specialty-vcr.js"></script>')
+          replace('<h3>5. Client quote</h3>', '<h3>5. Client quote email</h3><label>PO / Unit #<input id="sq-po"></label><label>Equipment<input id="sq-equipment" placeholder="Confirm equipment"></label><label class="sq-check"><input type="checkbox" id="sq-lead"> Vendor quote approved by lead</label>')
+          replace('Copy Client Quote</button>', 'Copy Client Quote Email</button><p>After quoting: update client quote in Details, copy internal Quote Template, set Hold / Pending Approval with vendor name.</p>')
+          replace('<div class="tp-group">Specialty tools</div>', '<div class="tp-group">Specialty tools</div><a href="#specialty-vcr">Specialty VCR / Step 2</a>')
+          replace('<section class="tp-section"><h2>Workspace tools</h2>', Path('/tmp/tp-specialty-vcr.html').read_text()+'<section class="tp-section"><h2>Workspace tools</h2>')
+          p.write_text(s)
+          p=Path('site/assets/specialty-quote.js')
+          s=p.read_text()
+          a=s.index('client=`Transportation quote:')
+          b=s.index('if(ready&&method)',a)
+          s=s[:a]+'''client=`Hello,\\n\\nPlease see below and advise if approved:\\n\\nPO/Unit #${val('sq-po')}: ${money(r.quote)}\\nMileage: ${verified?verified.miles:num('sq-miles')}\\nEquipment: ${val('sq-equipment')}\\n\\nLet us know if this is approved and we will plan accordingly.`;if(ready&&val('sq-po')&&val('sq-equipment')&&el('sq-lead').checked){el('sq-client').value=client;el('sq-copy-client').disabled=false;}'''+s[b:]
+          a="verified=x;el('sq-miles').value=x.miles;"
+          assert s.count(a)==1
+          s=s.replace(a,"verified=x;el('sq-equipment').value=x.equipment||'';el('sq-miles').value=x.miles;")
+          p.write_text(s)
+          TP_EOF
+          cat > /tmp/tp-test.cjs <<'TP_EOF'
+          const assert=require('node:assert/strict');
+          const {chromium}=require(process.env.PLAYWRIGHT_MODULE);
+          (async()=>{const b=await chromium.launch();try{const p=await b.newPage();await p.goto('http://127.0.0.1:8765/specialty.html');
+          await p.selectOption('#sq-type','hd');await p.fill('#sq-miles','100');
+          for(const [id,value] of Object.entries({'sq-p-name':'A','sq-p-cost':'600','sq-p-pickup':'Mon','sq-p-delivery':'Tue','sq-po':'123','sq-equipment':'Landoll'}))await p.fill('#'+id,value);
+          await p.selectOption('#sq-reason','Limited vendor availability');
+          assert.equal(await p.locator('#sq-copy-client').isDisabled(),true);await p.check('#sq-lead');
+          assert.match(await p.locator('#sq-client').inputValue(),/PO\/Unit #123: \$900\.00/);assert.doesNotMatch(await p.locator('#sq-client').inputValue(),/\$600|profit/i);
+          await p.selectOption('#sv-type','trailer');assert.equal(await p.locator('#sv-hitch').isVisible(),true);await p.fill('#sv-hitch','Ball');assert.equal(await p.locator('#sv-ball').isVisible(),true);
+          await p.selectOption('#sv-outcome','no-answer');await p.fill('#sv-attempt','2026-11-30T09:00');await p.fill('#sv-attempt-note','Called office');assert.match(await p.locator('#sv-note').inputValue(),/No Answer/);assert.equal(await p.locator('#sv-copy-dispatch').isDisabled(),true);
+          await p.selectOption('#sv-outcome','answered');await p.selectOption('#sv-type','other');
+          for(const id of ['contact','hours','access','instructions'])await p.fill('#sv-'+id,'Confirmed');
+          for(const id of ['address','ready','balance','ahead','keys','operable','tires','axles','damage','shaft'])await p.selectOption('#sv-'+id,id==='keys'?'No':'Yes');
+          assert.match(await p.locator('#sv-note').inputValue(),/Specialty Step 2 Complete/);
+          await p.fill('#sv-vendor','A');await p.fill('#sv-cost','600');await p.fill('#sv-eta','Tuesday 9 AM');for(const id of ['approved','scheduled','relayed'])await p.check('#sv-'+id);
+          assert.match(await p.locator('#sv-disclaimer').inputValue(),/\$600\.00/);assert.match(await p.locator('#sv-disclaimer').inputValue(),/specialty@transitpros.com/);assert.equal(await p.locator('#sv-copy-dispatch').isDisabled(),true);await p.check('#sv-verbal');assert.equal(await p.locator('#sv-copy-dispatch').isDisabled(),false);await p.selectOption('#sv-balance','No');assert.equal(await p.locator('#sv-copy-dispatch').isDisabled(),true);
+          }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
+          TP_EOF
+          python3 /tmp/tp-patch.py
+          node --check site/assets/specialty-vcr.js
+          node --check site/assets/specialty-quote.js
+      - name: Validate browser workflows and ERS integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tp-tests"
+          npm install --prefix "$RUNNER_TEMP/tp-tests" playwright@1.51.1
+          "$RUNNER_TEMP/tp-tests/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory site >/tmp/tp-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/specialty.html >/dev/null && break; sleep 1; done
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/tp-tests/node_modules/playwright" node /tmp/tp-test.cjs
+          sha256sum -c /tmp/tp-ers.sha256
+      - name: Commit tested changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/specialty.html site/assets/specialty-vcr.js site/assets/specialty-quote.js
+          if ! git diff --cached --quiet; then
+            git commit -m 'Add Specialty Step 2 verification and SOP communication templates'
+            git push origin HEAD:refs/heads/main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: specialty
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
