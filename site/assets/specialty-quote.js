@@ -83,10 +83,10 @@ function clearQuoteFields(){el('sq-fallback-check').checked=false;for(const id o
 window.addEventListener('tp-unit-kind-change',event=>{boatMode=!!event.detail.boat;verified=null;unitSeen=true;manualMode=false;clearQuoteFields();mode();render();});
 window.addEventListener('tp-specialty-unit',event=>{
  const x=event.detail;
- if(!x||(x.isBoat&&!x.valid)){if(x?.isBoat)boatMode=true;if(unitSeen||boatMode){verified=null;el('sq-equipment').value='';el('sq-type').value='';el('sq-miles').value='';clearBoatConfirmations(true);mode();render();}return;}
+ if(!x||(x.isBoat&&!x.valid)){if(x?.isBoat)boatMode=true;if(unitSeen||boatMode){verified=null;el('sq-equipment').value='';el('sq-type').value='';el('sq-miles').value='';clearBoatConfirmations(false);el('sq-fallback-check').checked=false;mode();render();}return;}
  unitSeen=true;manualMode=false;boatMode=!!x.isBoat;
  const changed=!verified||['vehicleType','serviceType','miles','tpg','equipment','fingerprint','isBoat'].some(k=>verified[k]!==x[k]);
- if(changed){clearBoatConfirmations(boatMode);el('sq-fallback-check').checked=false;el('sq-travel-source').value='';el('sq-p-equipment').value='';el('sq-b-equipment').value='';}
+ if(changed){clearBoatConfirmations(false);el('sq-fallback-check').checked=false;el('sq-method').value='';}
  verified=x;el('sq-miles').value=x.miles;el('sq-type').value=x.vehicleType;el('sq-service').value=x.serviceType;el('sq-equipment').value=x.equipment||'';
  set('sq-verified-info',`${x.isBoat?'Boat — '+(x.pullable?'pullable trailer':'specialized transport'):x.vehicleType} | ${x.miles} loaded miles | ${money(x.tpg)} TPG`);mode();render();
 });
