@@ -1,0 +1,148 @@
+name: VCR retain answers and verify equipment
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/vcr-retain-answers.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply targeted patch
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import re
+          
+          def replace(s,a,b):
+              assert s.count(a)==1,(a[:100],s.count(a))
+              return s.replace(a,b,1)
+          
+          # Keep answers distinct from confirmations. Existing normalization still removes
+          # incompatible fields (e.g. trailer dimensions for a single vehicle).
+          helper = r'''function tpReclassify(x,oldType){if(x.vehicleType===oldType)return x;for(const k of ["motorhomeClass","numberOfAxles","motorhomeSlidesIn","trailerSlidesIn","trailerHasPower","trailerJacksLowered","hitchType","airBrakes","airSuspension","tpFront","tpRear"])x[k]="";x.tpAxlesConfirmed=false;return x}
+          function tpEditAnswers(prev,key,value,dept){
+           const x={...prev,[key]:value,tpDepartment:dept};
+           if(prev[key]===value)return x;
+           if(key==="vehicleType")tpReclassify(x,prev.vehicleType);
+           if(key==="numberOfAxles")x.tpAxlesConfirmed=false;
+           if(key==="vin"){
+            for(const k of ["vinYear","vinMake","vinModel","vinBody","vinGVWR","vinGVWRClass","vinWeightClass","maxGVWR","driveType","cabType","trailerBodyType"])x[k]="";
+            x.tpAxlesConfirmed=false;
+           }
+           if(key==="damageGate"){
+            if(value==="no")x.components=prev.components.filter(k=>!si.includes(k));
+            if(value!=="yes")x.damageDetails={};
+            x.tpFront="";x.tpRear="";
+           }
+           if(key==="components"){
+            x.damageDetails=Object.fromEntries(Object.entries(prev.damageDetails).filter(([k])=>value.includes(k)));
+            if(["Axles","Tires / Wheels","Other / Unknown"].some(k=>value.includes(k)!==prev.components.includes(k))){x.tpFront="";x.tpRear="";}
+           }
+           if(!["miles","towConfirmed","ersReview","ersEquipment","ersSpecial"].includes(key))x.towConfirmed=false;
+           if(!["miles","towConfirmed","ersReview"].includes(key))x.ersReview="";
+           // Never carry an incompatible equipment choice across a different vehicle/service.
+           if(["vehicleType","serviceType","vin","damageGate"].includes(key)){x.ersEquipment="";x.ersSpecial="";}
+           return x;
+          }
+          '''
+          
+          def bundle(s):
+              s=replace(s,'function ds({setTab:e,department:t="ers"})',helper+'function ds({setTab:e,department:t="ers"})')
+              start=s.index('r=(b,B)=>{a(Ne=>{let X={...Ne,[b]:B,tpDepartment:t};',s.index('function ds('))
+              end=s.index('s=async b=>',start)
+              assert 'X.damageGate=""' in s[start:end] and 'X.disablementDescription' in s[start:end]
+              s=s[:start]+'r=(b,B)=>{if(b==="vin")i("idle");a(Ne=>ss(tpEditAnswers(Ne,b,B,t)))},'+s[end:]
+              start=s.index('ss({...Ne,tpDepartment:t,tpFront:',s.index('s=async b=>',start))
+              end=s.index('})}),i("success")',start)
+              # Reuse actual VIN result assignments, preserving typed damage details and mileage.
+              old=s[start:end]
+              assert 'disablementDescription:""' in old and 'vin:b,vinYear:B.year' in old
+              fields=old[old.index('vin:b,vinYear:B.year'):]
+              fields=fields.replace('numberOfAxles:B.numberOfAxles','numberOfAxles:Ne.vehicleType===X&&Ne.numberOfAxles?Ne.numberOfAxles:B.numberOfAxles')
+              s=s[:start]+'ss({...tpReclassify({...Ne,vehicleType:X},Ne.vehicleType),tpDepartment:t,tpAxlesConfirmed:false,ersReview:"",ersEquipment:"",ersSpecial:"",towConfirmed:!1,'+fields+s[end:]
+              s=replace(s,'if(tpOrientation(t)&&t.ersSpecial!=="yes")','if(tpOrientation(t)&&!(t.ersReview==="confirmed"&&t.ersSpecial==="yes"))')
+              s=replace(s,'children:"Wheel Lift"}),(0,h.jsx)("strong",{children:l.wheelLiftDecision||"Pending"})','children:"Towability"}),(0,h.jsx)("strong",{children:!o?"Not applicable":l.damageGate==="no"?(l.towConfirmed?"Towable - agent confirmed":"Towability confirmation pending"):l.damageGate==="yes"?(tpOrientation(l)?"Alternative tow candidate - verify":"Hauling / equipment review required"):l.damageGate==="unknown"?"Assessment required":"Pending verification"})')
+              s=replace(s,'children:"Vendor"}),(0,h.jsx)("strong",{children:l.vendorType||"Pending"})','children:"Required equipment"}),(0,h.jsx)("strong",{children:l.dispatchType||"Pending"})')
+              return s
+          
+          def ers(s):
+              start=s.index('if(unit&&identity(next)!==identity(unit)){selected=null;clearChecks();')
+              end=s.index('unit=next;render();});',start)
+              assert "['name','cost','eta','details']" in s[start:end]
+              s=s[:start]+'''if(unit&&identity(next)!==identity(unit)){selected=null;clearChecks();for(const r of rows)r.node.querySelector('[data-field="select"]').checked=false;}'''+s[end:]
+              return s
+          
+          def specialty(s):
+              s=replace(s,"clearBoatConfirmations(true);mode();render();}return;}","clearBoatConfirmations(false);el('sq-fallback-check').checked=false;mode();render();}return;}")
+              s=replace(s,"if(changed){clearBoatConfirmations(boatMode);el('sq-fallback-check').checked=false;el('sq-travel-source').value='';el('sq-p-equipment').value='';el('sq-b-equipment').value='';}","if(changed){clearBoatConfirmations(false);el('sq-fallback-check').checked=false;el('sq-method').value='';}")
+              return s
+          
+          for dept in ('ers','specialty'):
+              p=Path(f'site/cheat/{dept}-unit/unit.js');p.write_text(bundle(p.read_text(encoding='utf-8')),encoding='utf-8')
+              p=Path(f'site/{dept}.html');s=p.read_text(encoding='utf-8');s,n=re.subn(r'(cheat/(?:ers|specialty)-unit/unit\.js|assets/(?:ers-workspace|specialty-quote)\.js)(?:\?[^"\s]*)?(?=")',r'\1?v=retain-answers-1',s);assert n==2,(p,n);p.write_text(s,encoding='utf-8')
+          for name,fn in [('ers-workspace',ers),('specialty-quote',specialty)]:
+              p=Path(f'site/assets/{name}.js');p.write_text(fn(p.read_text(encoding='utf-8')),encoding='utf-8')
+          PYCODE
+          for f in site/cheat/{ers,specialty}-unit/unit.js site/assets/{ers-workspace,specialty-quote}.js; do node --check "$f"; done
+      - name: Browser regression tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/check" --no-audit --no-fund playwright@1.52.0
+          "$RUNNER_TEMP/check/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8765 --directory site >/tmp/http.log 2>&1 &
+          NODE_PATH="$RUNNER_TEMP/check/node_modules" node <<'JSCODE'
+          const {chromium}=require('playwright'),assert=require('node:assert/strict');
+          (async()=>{const browser=await chromium.launch({headless:true});try{
+          for(const dept of ['ers','specialty']){
+           const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+           await page.goto('http://127.0.0.1:8765/'+dept+'.html');
+           const root=page.locator('#'+(dept==='ers'?'ers-vcr-root':'specialty-unit-root')),L=id=>root.locator('#'+id);
+           await L('serviceType').selectOption('tow');await L('vehicleType').selectOption('md');
+           await L('unitDescription').fill('Service truck');await L('ers-damage-gate').selectOption('no');
+           await L('ers-disablement-description').fill('Engine failure, no start');await L('length').fill('25');await L('miles').fill('52');
+           await L('ers-tow-confirm').check();await L('miles').fill('60');assert.equal(await L('ers-tow-confirm').isChecked(),true);
+           await L('vehicleType').selectOption('diesel-pusher-rv');
+           assert.equal(await L('ers-damage-gate').inputValue(),'no');assert.equal(await L('ers-disablement-description').inputValue(),'Engine failure, no start');assert.equal(await L('length').inputValue(),'25');assert.equal(await L('ers-tow-confirm').isChecked(),false);
+           await L('ers-tow-confirm').check();await L('ers-disablement-description').fill('Engine failed at residence');assert.equal(await L('ers-tow-confirm').isChecked(),false);assert.equal(await L('ers-damage-gate').inputValue(),'no');
+           assert.match(await root.locator('.summary-list').innerText(),/Towability/);assert.match(await root.locator('.summary-list').innerText(),/Required equipment/);assert.doesNotMatch(await root.locator('.summary-list').innerText(),/Do not send wheel lift/);
+           // Existing safety gate must not permit an incomplete VCR.
+           assert.equal(await L('ers-vcr-continue').isDisabled(),true);
+           if(dept==='ers'){
+            await page.locator('[data-field=name]').fill('Carrier A');await page.locator('[data-field=cost]').fill('350');await page.locator('[data-field=eta]').fill('45');await page.locator('[data-field=details]').fill('HD extended reach');
+            await L('miles').fill('61');assert.equal(await page.locator('[data-field=name]').inputValue(),'Carrier A');assert.equal(await page.locator('[data-field=cost]').inputValue(),'350');assert.equal(await page.locator('[data-field=details]').inputValue(),'HD extended reach');assert.equal(await page.locator('#ers-copy-dispatch').isDisabled(),true);
+           }else{
+            await page.locator('#sq-p-name').fill('Carrier A');await page.locator('#sq-p-equipment').fill('HD extended reach');await page.locator('#sq-p-cost').fill('350');
+            await L('miles').fill('61');assert.equal(await page.locator('#sq-p-name').inputValue(),'Carrier A');assert.equal(await page.locator('#sq-p-equipment').inputValue(),'HD extended reach');assert.equal(await page.locator('#sq-p-cost').inputValue(),'350');assert.equal(await page.locator('#sq-copy-client').isDisabled(),true);
+           }
+           assert.deepEqual(errors,[]);await page.close();
+          }
+          }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
+          JSCODE
+      - name: Commit only validated files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/cheat/ers-unit/unit.js site/cheat/specialty-unit/unit.js site/assets/ers-workspace.js site/assets/specialty-quote.js site/ers.html site/specialty.html
+          if ! git diff --cached --quiet; then git commit -m "Preserve VCR answers and require relevant reconfirmation"; git push origin HEAD:main; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
