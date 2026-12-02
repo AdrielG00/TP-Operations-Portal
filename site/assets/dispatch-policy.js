@@ -35,7 +35,7 @@
   if(client==='spc'||val('service-type')==='split-tow'||val('vehicle-type')==='semi-combination')addRequirement('Specialty / split-tow billing and approval reviewed manually');
   evaluated=true;fingerprint=key();refresh();
  }
- release.addEventListener('click',()=>{refresh();if(release.disabled)return;document.body.classList.remove('tp-dispatch-locked');output.hidden=false;output.textContent='DISPATCH READY â€” dispatcher confirmations recorded for this quote.\nAll-in vendor cost: '+money(Number(val('quote')))+'\nETA: '+val('eta')+' minutes\nTPG: '+money(Number(el('total-cost').textContent))+'\nConfirm vendor received paperwork and update customer/client.';el('tp-policy-lock').textContent='Final dispatch output unlocked';});
+ release.addEventListener('click',()=>{refresh();if(release.disabled)return;document.body.classList.remove('tp-dispatch-locked');output.hidden=false;output.textContent='DISPATCH READY  -  dispatcher confirmations recorded for this quote.\nAll-in vendor cost: '+money(Number(val('quote')))+'\nETA: '+val('eta')+' minutes\nTPG: '+money(Number(el('total-cost').textContent))+'\nConfirm vendor received paperwork and update customer/client.';el('tp-policy-lock').textContent='Final dispatch output unlocked';});
  // The original adapter evaluates the quote first; this listener gates its final outputs.
  el('overage-check').addEventListener('click',evaluate);
  for(const id of ids){const e=el(id);if(e){e.addEventListener('input',reset);e.addEventListener('change',reset);}}

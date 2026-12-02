@@ -53,7 +53,7 @@
     v.value=vehicle;s.value=serviceValue;byId('miles').value=String(data.miles);
     verified=data;controls().forEach(e=>{e.disabled=true;});
     byId('tp-import-summary').hidden=false;
-    byId('tp-import-details').textContent='$'+data.tpg.toFixed(2)+' â€¢ '+String(data.equipment||'Equipment not specified')+' â€¢ '+(Array.isArray(data.breakdown)?data.breakdown.join(' | '):'');
+    byId('tp-import-details').textContent='$'+data.tpg.toFixed(2)+' • '+String(data.equipment||'Equipment not specified')+' • '+(Array.isArray(data.breakdown)?data.breakdown.join(' | '):'');
     if(byId('tp-manual-adjustments'))byId('tp-manual-adjustments').hidden=true;
     runCalculate();
   }
