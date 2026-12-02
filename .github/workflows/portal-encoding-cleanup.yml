@@ -1,0 +1,91 @@
+name: Portal character encoding cleanup
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/portal-encoding-cleanup.yml'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repair known encoding errors and validate syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, subprocess, sys
+          # Only repair exact signatures of common UTF-8 punctuation misdecoded as
+          # Windows-1252 or Latin-1. Preserve valid Unicode, including accented names.
+          chars = '\u00a0\u00a9\u00ae\u00b0\u00b7\u00d7\u2010\u2011\u2012\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u2032\u2033\u2190\u2191\u2192\u2193\u2212\u2264\u2265\u2713\u2714\u2715\u2716\u26a0\u20ac\u2122\u202f\u25b6\u25bc\u25b2\u2610\u2611\u274c\u2705\U0001f4cb\U0001f4cc\U0001f50d\U0001f69a'
+          # ASCII punctuation is intentional: it survives future text transfers and
+          # cannot introduce a curly quote as a JS string delimiter.
+          replacements = {'\u00a0':' ', '\u202f':' ', '\u2010':'-', '\u2011':'-', '\u2012':'-', '\u2013':'-', '\u2014':' - ', '\u2026':'...', '\u2192':'\u2192'}
+          # Leave typographic apostrophes and quotes as Unicode to avoid changing JS syntax.
+          def misdecode(s, enc):
+              if enc == 'latin1': return s.encode('utf-8').decode('latin1')
+              # Match browsers which map undefined CP1252 bytes to C1 controls.
+              return ''.join(bytes([b]).decode('cp1252', errors='replace') if b not in (0x81,0x8d,0x8f,0x90,0x9d) else chr(b) for b in s.encode('utf-8'))
+          fixes={}
+          for ch in chars:
+              forms={ch}
+              for depth in range(3):
+                  forms={misdecode(s, enc) for s in forms for enc in ('cp1252','latin1')}
+                  for bad in forms: fixes[bad]=replacements.get(ch,ch)
+          pattern=re.compile('|'.join(re.escape(k) for k in sorted(fixes,key=len,reverse=True)))
+          def clean(s): return pattern.sub(lambda m: fixes[m.group()],s)
+          def main():
+              changed=[]; skipped=[]; suspect=[]
+              for p in sorted(Path('site').rglob('*')):
+                  if not p.is_file() or p.is_symlink() or p.suffix.lower() not in {'.html','.htm','.js','.mjs','.css','.json','.txt','.md','.svg'}: continue
+                  if any(x in {'node_modules','.git'} for x in p.parts): continue
+                  # Preserve original byte layout, line endings and BOM, if present.
+                  raw=p.read_bytes()
+                  try: s=raw.decode('utf-8')
+                  except UnicodeDecodeError: skipped.append(str(p)); continue
+                  new,count=pattern.subn(lambda m: fixes[m.group()],s)
+                  if count:
+                      assert clean(new)==new, str(p)
+                      p.write_bytes(new.encode('utf-8')); changed.append(str(p)); print(f'{p}: {count} repairs')
+                  if re.search(r'(?:\u00e2[\u0080-\u00bf\u20ac\u2020\u2021]|\u00c3[\u0080-\u00bf]|\ufffd|[\u0080-\u009f])',new): suspect.append(str(p))
+              print('Changed files:',len(changed))
+              print('Non-UTF-8 files left unchanged:',skipped)
+              print('Possible remaining encoding issues (manual review):',suspect)
+              for f in changed:
+                  if Path(f).suffix.lower() in {'.js','.mjs'}: subprocess.run(['node','--check',f],check=True)
+                  if Path(f).suffix.lower()=='.json':
+                      import json
+                      json.loads(Path(f).read_text(encoding='utf-8-sig'))
+              # Explicitly stage only reviewed text files under site.
+              if changed: subprocess.run(['git','add','--',*changed],check=True)
+          if __name__=='__main__': main()
+          PY
+      - name: Commit repaired portal text files
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git diff --cached --quiet; then
+            git commit -m 'Repair corrupted portal punctuation'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
