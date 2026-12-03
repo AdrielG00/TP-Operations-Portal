@@ -1,0 +1,337 @@
+name: Optimize Transit Pros Operations Portal
+
+# Only the new portal is modified. No writes to Rate-Calculator or CheatSheetPage.
+# A push of this workflow builds, tests, commits and publishes the optimized portal.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/optimize2.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+
+jobs:
+  optimize:
+    if: ${{ github.repository == 'AdrielG00/TP-Operations-Portal' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pages: read
+    steps:
+      - name: Check out the existing independent portal
+        uses: actions/checkout@v4
+      - name: Save a local baseline and prepare optimization scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f site/index.html
+          test -f source/cheat/src/utils/tpg.js
+          mkdir -p "$RUNNER_TEMP/tp-opt"
+          cp -a site "$RUNNER_TEMP/tp-opt/baseline"
+          cat > "$RUNNER_TEMP/tp-opt/optimize.py" <<'PY_OPTIMIZE'
+          from pathlib import Path
+          import re, json, shutil, sys
+          root=Path(sys.argv[1]); site=root/'site'; src=root/'source/cheat/src'; legacy=site/'legacy'; assets=site/'assets'
+          def edit(p,fn):
+           s=p.read_text(encoding='utf-8'); n=fn(s); assert n!=s, f'No change: {p}'; p.write_text(n,encoding='utf-8')
+          def once(s,a,b):
+           assert s.count(a)==1, f'Expected exactly one match: {a[:100]!r}, got {s.count(a)}'; return s.replace(a,b,1)
+          # Original Cheat Sheet rates are authoritative. Extend only the missing legacy jump service.
+          def engine(s):
+           s=once(s,'} else if (serviceType === "tire") {','} else if (serviceType === "tire" || serviceType === "jump") {')
+           s=s.replace('serviceType !== "winch" && serviceType !== "tire"','serviceType !== "winch" && serviceType !== "tire" && serviceType !== "jump"')
+           return s
+          edit(src/'utils/tpg.js',engine)
+          (src/'utils/portalPricing.js').write_text('export { getTPG } from "./tpg";\n',encoding='utf-8')
+          # Both older calculators consume the same generated browser build of getTPG.
+          # Remove competing base TPG assignments in calculate() only; leave ARS rate table and coverage intact.
+          def patch_legacy(s,non):
+           start=s.index('function calculate() {'); end=s.index('//function to calculate additional funds',start); calc=s[start:end]
+           if non:
+            calc,n=re.subn(r'\s*switch \(vehicleType\) \{[\s\S]*?\n\s*\}', '',calc); assert n==2,n
+           else:
+            # Remove the non-ARS TPG switch entirely, preserve state-specific ARS contracted-rate switch.
+            calc,n=re.subn(r'(?<=else \{)\n\s*switch \(vehicleType\) \{[\s\S]*?\n\s*\}', '',calc); assert n==1,n
+            calc,n=re.subn(r'^\s*total = miles \* [\d.]+ \+ [\d.]+;\n','\n',calc,flags=re.M); assert n==8,n
+            calc=once(calc,'  if (client === "ars") {','  arsTotal = 0;\n  if (client === "ars") {')
+           assert calc.count('total = total.toFixed(2);')==2
+           calc=calc.replace('total = total.toFixed(2);','total = window.TPQuotePricing.current().toFixed(2);')
+           s=s[:start]+calc+s[end:]
+           if not non:
+            # The existing mileage OOP calculations used to mutate the TPG variable.
+            a=s.index('function get100MileOverage()'); b=s.index('function collectedOOP()',a)
+            segment=s[a:b]; assert segment.count('addCost = total;')==2
+            segment=segment.replace('let addTotal3 = 0;','let addTotal3 = 0;\n  let mileageCharge = 0;').replace('total = overage *','mileageCharge = overage *').replace('addCost = total;','addCost = mileageCharge;')
+            s=s[:a]+segment+s[b:]
+            # Correct always-true expression and mutually exclusive coverage notes (not pricing rules).
+            s=once(s,'if (client === "100-Mile" || "200-Mile")','else if (client === "100-Mile" || client === "200-Mile")')
+           return s
+          edit(legacy/'backend.js',lambda s:patch_legacy(s,False)); edit(legacy/'test.js',lambda s:patch_legacy(s,True))
+          # Explicit handoff: nothing auto-imported from persistent localStorage. Per-tab, consumed once, expiring in 10 minutes.
+          def verifications(s):
+           anchor='  const copyScript = async () => {'
+           method='''  const sendToQuote = () => {
+              if (!form.vehicleType || !form.serviceType || !Number.isFinite(form.liveTPG) || form.liveTPG <= 0) return;
+              const nonTow = ["winch", "tire", "jump"].includes(form.serviceType);
+              if (!nonTow && (form.miles === "" || !Number.isFinite(Number(form.miles)) || Number(form.miles) < 0)) return;
+              try {
+                sessionStorage.setItem("tp.portal.quote.v2", JSON.stringify({
+                  version: 2, createdAt: Date.now(), vehicleType: form.vehicleType, serviceType: form.serviceType,
+                  miles: nonTow ? 0 : Number(form.miles), hitchType: form.hitchType, length: form.length,
+                  tpg: form.liveTPG, equipment: form.dispatchType, breakdown: form.tpgBreakdown
+                }));
+                window.location.assign(nonTow ? "../legacy/nontow.html?verification=1" : "../legacy/home.html?verification=1");
+              } catch { setCopyStatus("Unable to transfer verification data. Use manual quote entry."); }
+            };
+
+          '''
+           s=once(s,anchor,method+anchor)
+           anchor='''          {copyStatus && <span className="helper-text">{copyStatus}</span>}'''
+           button='''          <button type="button" onClick={sendToQuote} disabled={!form.vehicleType || !form.serviceType || !(form.liveTPG > 0) || (!["winch", "tire", "jump"].includes(form.serviceType) && (form.miles === "" || !Number.isFinite(Number(form.miles)) || Number(form.miles) < 0))}>
+                      Continue to Quote &amp; Coverage
+                    </button>
+          '''
+           s=once(s,anchor,button+anchor)
+           # Preserve existing calculator link but expand its same-page handoff service type.
+           s=once(s,'        verificationTPG: form.liveTPG','        serviceType: form.serviceType,\n        verificationTPG: form.liveTPG')
+           s=once(s,'form.hitchType, form.length]);','form.hitchType, form.length, form.serviceType]);')
+           return s
+          edit(src/'pages/Verifications.js',verifications)
+          def react_rate(s):
+           s=once(s,'    const stored = JSON.parse(localStorage.getItem("verificationData"));','    let stored;\n    try { stored = JSON.parse(localStorage.getItem("verificationData")); } catch { stored = null; }')
+           s=once(s,'      if (stored.vehicleType) setVehicleType(stored.vehicleType);','      if (stored.vehicleType) setVehicleType(["tractor", "semi-trailer"].includes(stored.vehicleType) ? "truck-or-trailer-only" : stored.vehicleType);\n      if (stored.serviceType) setServiceType(stored.serviceType);')
+           s=once(s,'      if (stored.miles) setMiles(stored.miles);','      if (stored.miles !== undefined && stored.miles !== null) setMiles(stored.miles);')
+           s=once(s,'          <option value="tire">Tire</option>','          <option value="tire">Tire</option>\n          <option value="jump">Jump Start</option>')
+           return s
+          edit(src/'pages/RateCalculator.js',react_rate)
+          # Standalone quote page exposes the same engine's supported adjustments, and verification handoff is explicit.
+          def quote_html(s,non):
+           js='test.js' if non else 'backend.js'
+           s=once(s,f'<script src="{js}"></script>',f'<script src="../assets/tpg-engine.js"></script>\n<script src="../assets/quote-pricing.js" defer></script>\n<script src="{js}"></script>')
+           if not non:
+            s=once(s,'<option value="tow">Tow</option>','<option value="tow">Tow</option>\n    <option value="split-tow">Split Tow</option>')
+           marker='<button onclick="calculate()">Calculate</button>'
+           controls='''<section class="tp-pricing-controls" aria-label="TPG inputs"><div id="tp-import-summary" hidden><strong>Verified TPG from Cheat Sheet</strong><p id="tp-import-details"></p><button type="button" id="tp-clear-verification">Switch to manual TPG</button></div><p id="tp-pricing-status" role="status">TPG source: Cheat Sheet pricing engine.</p>'''
+           if not non:
+            controls+='''<div id="tp-manual-adjustments"><label><input type="checkbox" id="tp-specialty"> Specialty equipment (+65%)</label><label for="tp-labor">Labor units</label><input type="number" id="tp-labor" min="0" step="1" value="0"></div>'''
+           controls+='''<p id="tp-coverage-warning" role="status" hidden></p></section>'''
+           return once(s,marker,controls+'\n'+marker)
+          for name,non in [('home.html',False),('nontow.html',True)]: edit(legacy/name,lambda s:quote_html(s,non))
+          (assets/'quote-pricing.js').write_text(Path(__file__).with_name('quote-pricing.js').read_text(),encoding='utf-8')
+          # Replace the production bundle with a new build; old static files kept as rollback references.
+          def cheat_html(s):
+           s,n=re.subn(r'(<script\s+defer="defer"\s+src=")[^"]+("\s*></script>)',r'\1./optimized/cheat.js\2',s); assert n==1,n
+           s,n=re.subn(r'(<link href=")[^"]+(" rel="stylesheet">)',r'\1./optimized/cheat.css\2',s,count=1); assert n==1,n
+           return s
+          edit(site/'cheat/index.html',cheat_html)
+          # The styling applies to the new controls; all existing page URLs remain.
+          with (assets/'portal.css').open('a',encoding='utf-8') as f: f.write('\n.tp-pricing-controls{background:#fff;border:1px solid var(--tp-line);border-radius:9px;padding:12px 16px;margin:12px 0}.tp-pricing-controls p{margin:6px 0;color:var(--tp-muted)}#tp-import-summary{border-left:3px solid #267458;padding-left:12px}#tp-coverage-warning{color:#9d4208;font-weight:600}#tp-manual-adjustments{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#tp-manual-adjustments[hidden]{display:none}\n')
+          print('Prepared shared TPG engine, verified quote transfer and isolated coverage fixes')
+          PY_OPTIMIZE
+          cat > "$RUNNER_TEMP/tp-opt/quote-pricing.js" <<'JS_QUOTE'
+          /* Adapter only: all TPG calculations come from source/cheat/src/utils/tpg.js. */
+          (() => {
+            const byId = id => document.getElementById(id);
+            const service = () => ({ tires: 'tire' }[byId('service-type').value] || byId('service-type').value);
+            const isNonTow = () => ['winch','tire','jump'].includes(service());
+            let verified = null;
+            const controls = () => ['vehicle-type','service-type','miles','tp-specialty','tp-labor'].map(byId).filter(Boolean);
+            function current() {
+              if (verified) return verified.tpg;
+              const miles = isNonTow() ? 0 : Number(byId('miles').value);
+              const labor = Number(byId('tp-labor')?.value || 0);
+              if (!isNonTow() && (byId('miles').value.trim() === '' || !Number.isFinite(miles) || miles < 0)) throw Error('Enter valid mileage first.');
+              if (!Number.isInteger(labor) || labor < 0) throw Error('Labor units must be a nonnegative whole number.');
+              const result = window.TPSharedTPG.getTPG(byId('vehicle-type').value,miles,{serviceType:service(),specialty:!!byId('tp-specialty')?.checked,laborCount:labor});
+              if (!Number.isFinite(result) || result <= 0) throw Error('TPG is unavailable. Check the service and vehicle inputs.');
+              return result;
+            }
+            window.TPQuotePricing = {current};
+            function resetQuoteOutputs(){
+              const blank=['negotiate','vendor-tips','dispatch-disc','oop-notes','aaa-dispatch-approved','new-ars-rate','ars-dispatch-approved'];
+              blank.forEach(id=>{if(byId(id))byId(id).textContent='';});
+              ['total-cost','ars-rate','over-tpg','oop-cost','add-cost'].forEach(id=>{if(byId(id)){byId(id).textContent='0.00';byId(id).style.color='';}});
+              ['collect-oop','aaa-disclaimer','approved-funds','ars-disclaimer'].forEach(id=>{if(byId(id))byId(id).style.display='none';});
+            }
+            function warning(){
+              const el=byId('tp-coverage-warning');if(!el)return;
+              const specialCoverage=byId('client').value==='spc';
+              const split=service()==='split-tow'||(verified&&verified.vehicleType==='semi-combination');
+              el.textContent=specialCoverage?'Specialty coverage has no existing automatic OOP rule. Confirm coverage and approval manually.':split?'For split/combination jobs, confirm client contracted coverage and charges manually; the existing coverage rules have not been expanded.':'';
+              el.hidden=!el.textContent;
+            }
+            function runCalculate(){
+              resetQuoteOutputs();
+              try { const tpg=current(); window.calculate(); byId('tp-pricing-status').textContent=(verified?'Verified TPG':'Cheat Sheet TPG')+': $'+tpg.toFixed(2); warning(); return true; }
+              catch(e){byId('tp-pricing-status').textContent=e.message;return false;}
+            }
+            function manual(){verified=null;controls().forEach(e=>{e.disabled=false;});byId('tp-import-summary').hidden=true;if(byId('tp-manual-adjustments'))byId('tp-manual-adjustments').hidden=false;resetQuoteOutputs();byId('tp-pricing-status').textContent='Manual entry: Cheat Sheet pricing engine. Review adjustments before calculating.';warning();}
+            function importVerification(){
+              if(new URLSearchParams(location.search).get('verification')!=='1')return;
+              let data;
+              try {const raw=sessionStorage.getItem('tp.portal.quote.v2');sessionStorage.removeItem('tp.portal.quote.v2');data=JSON.parse(raw);} catch {data=null;}
+              history.replaceState(null,'',location.pathname);
+              if(!data||data.version!==2||!Number.isFinite(data.createdAt)||Date.now()-data.createdAt>600000||data.createdAt>Date.now()||!Number.isFinite(data.tpg)||data.tpg<=0||!Number.isFinite(data.miles)||data.miles<0){byId('tp-pricing-status').textContent='Verification transfer expired or unavailable. Return to Cheat Sheet or enter manually.';return;}
+              let vehicle=data.vehicleType;
+              if(['tractor','semi-trailer'].includes(vehicle))vehicle='truck-or-trailer-only';
+              if(vehicle==='travel-trailer'){
+                const h=String(data.hitchType||'').trim().toLowerCase();
+                vehicle=h==='ball'?'md':['fifth wheel','5th wheel','gooseneck'].includes(h)?(Number(data.length)>30?'hd-rv':'md-rv'):'';
+              }
+              const serviceValue=data.serviceType==='tire'?'tires':data.serviceType;
+              const v=byId('vehicle-type'),s=byId('service-type');
+              if(!Array.from(v.options).some(o=>o.value===vehicle)||!Array.from(s.options).some(o=>o.value===serviceValue)){byId('tp-pricing-status').textContent='This verification does not match this coverage tool. Return to Cheat Sheet and review.';return;}
+              v.value=vehicle;s.value=serviceValue;byId('miles').value=String(data.miles);
+              verified=data;controls().forEach(e=>{e.disabled=true;});
+              byId('tp-import-summary').hidden=false;
+              byId('tp-import-details').textContent='$'+data.tpg.toFixed(2)+' â€¢ '+String(data.equipment||'Equipment not specified')+' â€¢ '+(Array.isArray(data.breakdown)?data.breakdown.join(' | '):'');
+              if(byId('tp-manual-adjustments'))byId('tp-manual-adjustments').hidden=true;
+              runCalculate();
+            }
+            // Keep legacy buttons intact but validate/recalculate before evaluating a vendor quote.
+            const calcButton=document.querySelector('button[onclick="calculate()"]');
+            calcButton.removeAttribute('onclick');calcButton.addEventListener('click',runCalculate);
+            const quoteButton=byId('overage-check');quoteButton.removeAttribute('onclick');quoteButton.addEventListener('click',()=>{
+              const quote=byId('quote').value,eta=byId('eta').value;
+              if(quote.trim()===''||!Number.isFinite(Number(quote))||Number(quote)<0||eta.trim()===''||!Number.isFinite(Number(eta))||Number(eta)<0){byId('tp-pricing-status').textContent='Enter a valid vendor quote and ETA.';return;}
+              if(!runCalculate())return;
+              if(byId('client').value==='spc'){byId('tp-pricing-status').textContent='Specialty coverage requires manual review. Select the applicable coverage if known.';byId('over-tpg').textContent=(Number(quote)-current()).toFixed(2);return;}
+              window.overages();
+            });
+            byId('tp-clear-verification').addEventListener('click',manual);
+            controls().concat([byId('client'),byId('state')]).forEach(e=>e.addEventListener('change',()=>{resetQuoteOutputs();byId('tp-pricing-status').textContent=verified?'Verified TPG retained. Recalculate for current coverage.':'Inputs changed. Recalculate before dispatch.';warning();}));
+            importVerification();warning();
+          })();
+          JS_QUOTE
+          cat > "$RUNNER_TEMP/tp-opt/opt-smoke.cjs" <<'JS_TEST'
+          const assert=require('node:assert/strict');
+          const fs=require('node:fs');
+          const path=require('node:path');
+          const vm=require('node:vm');
+          const {chromium}=require(process.env.PLAYWRIGHT_MODULE);
+          const root=process.env.GITHUB_WORKSPACE||process.cwd();
+          const site=path.join(root,'site');
+          const ctx={}; vm.runInNewContext(fs.readFileSync(path.join(site,'assets/tpg-engine.js'),'utf8'),ctx);
+          const getTPG=ctx.TPSharedTPG.getTPG;
+          const checks=[];const unitCases=[['ld',12,{},86],['md',35,{},283],['hd',100,{},700],['md-rv',42,{},460],['hd-rv',42,{},544],['diesel-pusher-rv',42,{},644],['semi-combination',35,{},513],['truck-or-trailer-only',35,{},343],['hd',35,{specialty:true},565],['hd',35,{laborCount:2},643],['hd',35,{serviceType:'split-tow'},685],['travel-trailer',20,{hitchType:'Ball',length:35},215],['travel-trailer',20,{hitchType:'Fifth Wheel',length:31},390],['travel-trailer',20,{hitchType:'Gooseneck',length:30},350],['hd',0,{serviceType:'winch'},250],['md',0,{serviceType:'winch'},150],['hd',0,{serviceType:'tire'},150],['hd',0,{serviceType:'jump',specialty:true},150]];
+          for(const [vehicle,miles,options,expected] of unitCases){assert.equal(getTPG(vehicle,miles,options),expected,JSON.stringify([vehicle,miles,options]));}checks.push(`${unitCases.length} canonical TPG cases`);
+          async function main(){
+           const b=await chromium.launch({headless:true});
+           async function page(fn){const c=await b.newContext();try{const p=await c.newPage();await p.route('https://fonts.googleapis.com/**',r=>r.abort());await p.route('https://fonts.gstatic.com/**',r=>r.abort());const errors=[];p.on('pageerror',e=>errors.push(e.message));const out=await fn(p);assert.deepEqual(errors,[],'Unexpected page errors');return out;}finally{await c.close();}}
+           const base='http://127.0.0.1:8765';
+           const read=(p,id)=>p.locator('#'+id).innerText();
+           async function legacy(prefix,x){return page(async p=>{
+             await p.goto(`${base}/${prefix}/legacy/${x.page||'home.html'}`);await p.selectOption('#client',x.client);await p.selectOption('#state','FL');await p.selectOption('#vehicle-type',x.vehicle);if(x.service)await p.selectOption('#service-type',x.service);await p.fill('#miles',String(x.miles));
+             await p.getByRole('button',{name:'Calculate',exact:true}).click();const tpg=await read(p,'total-cost'),ars=await read(p,'ars-rate');
+             await p.fill('#quote',String(x.quote));await p.fill('#eta','45');await p.locator('#overage-check').click();
+             return {tpg,ars,over:await read(p,'over-tpg'),oop:await read(p,'oop-cost'),add:await read(p,'add-cost')};
+           });}
+           try{
+            const cases=[{client:'other',vehicle:'ld',miles:12,quote:150},{client:'other',vehicle:'md',miles:35,quote:450},{client:'other',vehicle:'hd',miles:100,quote:1200},{client:'500',vehicle:'hd-rv',miles:42,quote:650},{client:'1000',vehicle:'hd-rv',miles:42,quote:1100},{client:'ars',vehicle:'md',miles:32,quote:480},{client:'100-Mile',vehicle:'md',miles:120,quote:800},{client:'200-Mile',vehicle:'hd',miles:220,quote:1500},{client:'100-Mile',vehicle:'md',miles:80,quote:500},{client:'200-Mile',vehicle:'hd',miles:180,quote:1200},{page:'nontow.html',client:'other',vehicle:'hd',service:'winch',miles:0,quote:300},{page:'nontow.html',client:'other',vehicle:'md',service:'jump',miles:0,quote:180},{page:'nontow.html',client:'other',vehicle:'ld',service:'tires',miles:0,quote:175},{page:'nontow.html',client:'aaa',vehicle:'md',service:'jump',miles:0,quote:400}];
+            for(const x of cases){const old=await legacy('baseline',x),next=await legacy('portal',x);const expected=getTPG(x.vehicle,x.miles,{serviceType:x.service==='tires'?'tire':x.service||'tow'});assert.equal(Number(next.tpg),expected,JSON.stringify(x));assert.equal(Number(next.over),x.quote-expected,JSON.stringify(x));assert.deepEqual([next.ars,next.oop,next.add],[old.ars,old.oop,old.add],`Coverage changed ${JSON.stringify(x)}`);}
+            checks.push(`${cases.length} quote workflows: TPG, quote variance and unchanged client coverage`);
+            // Actual transfer from the React verification page, no fabricated verification data.
+            await page(async p=>{await p.goto(base+'/portal/cheat/index.html');await p.selectOption('#serviceType','tow');await p.selectOption('#vehicleType','hd');await p.fill('#miles','35');const chip=await p.locator('.summary-chip').first().innerText();const tpg=Number(chip.replace(/^TPG\s*\$/,''));assert.ok(tpg>0);await p.getByRole('button',{name:'Continue to Quote & Coverage'}).click();await p.waitForURL('**/legacy/home.html');assert.equal(Number(await read(p,'total-cost')),tpg);assert.equal(await p.locator('#vehicle-type').inputValue(),'hd');assert.equal(await p.locator('#miles').inputValue(),'35');assert.equal(await p.locator('#miles').isDisabled(),true);await p.selectOption('#client','500');await p.fill('#quote',String(tpg+100));await p.fill('#eta','45');await p.locator('#overage-check').click();assert.equal(Number(await read(p,'over-tpg')),100);await p.getByRole('button',{name:'Switch to manual TPG'}).click();assert.equal(await p.locator('#miles').isDisabled(),false);await p.fill('#miles','100');await p.getByRole('button',{name:'Calculate',exact:true}).click();assert.equal(Number(await read(p,'total-cost')),700);});checks.push('Verified TPG handoff, locked inputs, coverage changes and manual reset');
+            await page(async p=>{await p.goto(base+'/portal/cheat/index.html');await p.selectOption('#serviceType','winch');await p.selectOption('#vehicleType','hd');const tpg=Number((await p.locator('.summary-chip').first().innerText()).replace(/^TPG\s*\$/,''));await p.getByRole('button',{name:'Continue to Quote & Coverage'}).click();await p.waitForURL('**/legacy/nontow.html');assert.equal(Number(await read(p,'total-cost')),tpg);assert.equal(await p.locator('#service-type').inputValue(),'winch');});checks.push('Non-tow verification handoff');
+            await page(async p=>{await p.goto(base+'/portal/cheat/index.html');await p.getByRole('button',{name:'Rate Calculator',exact:true}).click();const selects=p.locator('#root select');await selects.nth(0).selectOption('tow');await selects.nth(1).selectOption('hd');await p.locator('#root input[type=number]').first().fill('35');await p.getByRole('button',{name:'Calculate TPG'}).click();assert.equal(await p.locator('#root .card').last().locator('p').innerText(),'$343');await selects.nth(0).selectOption('jump');await p.getByRole('button',{name:'Calculate TPG'}).click();assert.equal(await p.locator('#root .card').last().locator('p').innerText(),'$150');});checks.push('React standalone calculator uses canonical engine and jump service');
+            await page(async p=>{await p.goto(base+'/portal/legacy/home.html');await p.selectOption('#vehicle-type','hd');await p.fill('#miles','35');await p.check('#tp-specialty');await p.fill('#tp-labor','1');await p.getByRole('button',{name:'Calculate',exact:true}).click();assert.equal(Number(await read(p,'total-cost')),getTPG('hd',35,{specialty:true,laborCount:1}));await p.fill('#miles','');await p.getByRole('button',{name:'Calculate',exact:true}).click();assert.equal(await read(p,'total-cost'),'0.00');});checks.push('Manual specialty and labor adjustments, invalid inputs');
+            await page(async p=>{await p.goto(base+'/portal/index.html');const links=await p.locator('.tp-sidebar a').evaluateAll(es=>es.map(e=>e.href));for(const url of links)assert.ok((await p.request.get(url)).ok(),url);});checks.push('All existing portal navigation destinations');
+            const report={passed:true,checks,scope:'Representative coverage and TPG cases, browser workflow checks, not exhaustive or live VIN API/authentication testing.'};fs.writeFileSync(path.join(root,'PORTAL-OPTIMIZATION-REPORT.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
+           }finally{await b.close();}}
+          main().catch(e=>{console.error(e);process.exit(1)});
+          JS_TEST
+      - name: Prepare the candidate site and canonical pricing module
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f site/assets/quote-pricing.js ]]; then
+            python3 "$RUNNER_TEMP/tp-opt/optimize.py" "$GITHUB_WORKSPACE"
+          else
+            echo 'Existing optimization retained; rebuilding bundles and retesting.'
+          fi
+          node --check site/legacy/backend.js
+          node --check site/legacy/test.js
+          node --check site/assets/quote-pricing.js
+      - name: Install pinned build and browser test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/tp-opt/deps" --no-audit --no-fund esbuild@0.25.5 react@19.1.1 react-dom@19.1.1 axios@1.11.0 playwright@1.52.0
+          "$RUNNER_TEMP/tp-opt/deps/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Compile both frontends from the same Cheat Sheet pricing source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'BUILD_JS'
+          const path=require('node:path');
+          const deps=path.join(process.env.RUNNER_TEMP,'tp-opt/deps/node_modules');
+          const esbuild=require(path.join(deps,'esbuild'));
+          const common={bundle:true,minify:true,platform:'browser',target:'es2020',nodePaths:[deps],define:{'process.env.NODE_ENV':'"production"'}};
+          (async()=>{
+            await esbuild.build({...common,entryPoints:['source/cheat/src/utils/portalPricing.js'],outfile:'site/assets/tpg-engine.js',format:'iife',globalName:'TPSharedTPG'});
+            await esbuild.build({...common,entryPoints:['source/cheat/src/index.js'],outfile:'site/cheat/optimized/cheat.js',format:'iife',loader:{'.js':'jsx'},jsx:'automatic'});
+          })().catch(e=>{console.error(e);process.exit(1)});
+          BUILD_JS
+          test -s site/cheat/optimized/cheat.js
+          test -s site/cheat/optimized/cheat.css
+          test -s site/assets/tpg-engine.js
+      - name: Validate the canonical rates and browser workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tp-opt/http"
+          ln -s "$RUNNER_TEMP/tp-opt/baseline" "$RUNNER_TEMP/tp-opt/http/baseline"
+          ln -s "$GITHUB_WORKSPACE/site" "$RUNNER_TEMP/tp-opt/http/portal"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/tp-opt/http" > "$RUNNER_TEMP/tp-opt/http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/portal/index.html >/dev/null && break; sleep 1; done
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/tp-opt/deps/node_modules/playwright" node "$RUNNER_TEMP/tp-opt/opt-smoke.cjs"
+      - name: Save candidate and test report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-optimization-candidate
+          path: |
+            site/
+            source/
+            PORTAL-OPTIMIZATION-REPORT.json
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Commit the tested optimization to the NEW portal only
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_REPOSITORY,,}" == 'adrielg00/tp-operations-portal' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/main' ]]
+          test -f PORTAL-OPTIMIZATION-REPORT.json
+          python3 -c 'import json; assert json.load(open("PORTAL-OPTIMIZATION-REPORT.json"))["passed"]'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- site source PORTAL-OPTIMIZATION-REPORT.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Unify TPG engine and verification-to-quote workflow'
+            git push origin HEAD:refs/heads/main
+          fi
+      - name: Configure existing Pages site
+        uses: actions/configure-pages@v5
+      - name: Upload tested portal for publication
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: optimize
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the tested optimization
+        id: deployment
+        uses: actions/deploy-pages@v4
