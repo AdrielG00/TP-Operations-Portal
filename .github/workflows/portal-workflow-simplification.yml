@@ -54,10 +54,10 @@ jobs:
           MDEiIHN0ZXA9IjAuMDEiPjwvbGFiZWw+PGxhYmVsPkVUQSAobWludXRlcyk8aW5wdXQgaWQ9ImVycy1kLWV0YSIgdHlwZT0ibnVt
           YmVyIiBtaW49IjAiIHN0ZXA9IjEiPjwvbGFiZWw+PC9kaXY+PHAgaWQ9ImVycy1kLXN0YXR1cyIgcm9sZT0ic3RhdHVzIj48L3A+
           PGxhYmVsPkRpc3BhdGNoIGRpc2NsYWltZXI8dGV4dGFyZWEnJycpO3M9cy5yZXBsYWNlKCdhc3NldHMvZXJzLXdvcmtzcGFjZS5q
-          cz92PXZjci1mbG93MScsJ2Fzc2V0cy9lcnMtd29ya3NwYWNlLmpzP3Y9dXNhYmlsaXR5NCcpLnJlcGxhY2UoJ2NoZWF0L2Vycy11
-          bml0L3VuaXQuanM/dj12Y3ItZmxvdzEnLCdjaGVhdC9lcnMtdW5pdC91bml0LmpzP3Y9dXNhYmlsaXR5NCcpO3Aud3JpdGVfdGV4
+          cz92PXZjci1mbG93MScsJ2Fzc2V0cy9lcnMtd29ya3NwYWNlLmpzP3Y9dXNhYmlsaXR5NScpLnJlcGxhY2UoJ2NoZWF0L2Vycy11
+          bml0L3VuaXQuanM/dj12Y3ItZmxvdzEnLCdjaGVhdC9lcnMtdW5pdC91bml0LmpzP3Y9dXNhYmlsaXR5NScpO3Aud3JpdGVfdGV4
           dChzKQpwPXJvb3QvJ3NwZWNpYWx0eS5odG1sJztzPXAucmVhZF90ZXh0KCk7cz1zdWIocywnY2hlYXQvc3BlY2lhbHR5LXVuaXQv
-          dW5pdC5qcz92PXZjci1mbG93MScsJ2NoZWF0L3NwZWNpYWx0eS11bml0L3VuaXQuanM/dj11c2FiaWxpdHk0Jyk7cC53cml0ZV90
+          dW5pdC5qcz92PXZjci1mbG93MScsJ2NoZWF0L3NwZWNpYWx0eS11bml0L3VuaXQuanM/dj11c2FiaWxpdHk1Jyk7cC53cml0ZV90
           ZXh0KHMpCnA9cm9vdC8nYXNzZXRzL2Vycy13b3Jrc3BhY2UuanMnO3M9cC5yZWFkX3RleHQoKTtzPXN1YihzLCJmdW5jdGlvbiBk
           aXNjbGFpbWVyKHIpe2NvbnN0IHNlcnZpY2U9dW5pdC5pc0JvYXQ/IiwgImZ1bmN0aW9uIGRpc2NsYWltZXIoc2VydmljZVR5cGUs
           Y29zdCxldGEpe2NvbnN0IHNlcnZpY2U9c2VydmljZVR5cGU9PT0nYm9hdCc/Iik7YT1zLmluZGV4KCdmdW5jdGlvbiBkaXNjbGFp
@@ -151,7 +151,13 @@ jobs:
           bD8udW5pdERlc2NyaXB0aW9uKXgudW5pdERlc2NyaXB0aW9uPSIiO1xuICBpZighcHJldi50cFZpbk1hbnVhbD8ubGVuZ3RoKXgu
           bGVuZ3RoPSIiOycpO3M9c3ViKHMsJ3BsYWNlaG9sZGVyOmwuYWlMZW5ndGhIaW50fHwiRmVldCInLCdwbGFjZWhvbGRlcjpsLnZl
           aGljbGVUeXBlPT09InRyYXZlbC10cmFpbGVyIiYmbC50cFZpbkRlY29kZWQ/LnRyYWlsZXJMZW5ndGg/LmhpbnQ/IlZJTjogIits
-          LnRwVmluRGVjb2RlZC50cmFpbGVyTGVuZ3RoLmhpbnQ6bC5haUxlbmd0aEhpbnR8fCJGZWV0IicpO3Aud3JpdGVfdGV4dChzKQo=
+          LnRwVmluRGVjb2RlZC50cmFpbGVyTGVuZ3RoLmhpbnQ6bC5haUxlbmd0aEhpbnR8fCJGZWV0IicpCiBzPXN1YihzLCdpZihrZXk9
+          PT0ibnVtYmVyT2ZBeGxlcyIpeC50cEF4bGVzQ29uZmlybWVkPWZhbHNlOycsJycnaWYoa2V5PT09Im51bWJlck9mQXhsZXMiKXgu
+          dHBBeGxlc0NvbmZpcm1lZD1mYWxzZTsKIGlmKGtleT09PSJzZXJ2aWNlVHlwZSImJlsidG93Iiwic3BsaXQtdG93Il0uaW5jbHVk
+          ZXModmFsdWUpJiZ4LnZlaGljbGVUeXBlPT09InRyYXZlbC10cmFpbGVyIiYmIXgubGVuZ3RoJiYheC50cFZpbk1hbnVhbD8ubGVu
+          Z3RoJiZ4LnRwVmluRGVjb2RlZD8ucnYmJiF4LnRwVmluRGVjb2RlZD8uY29uZmxpY3QmJiF4LnRwVmluRGVjb2RlZD8ubW90b3Im
+          JngudHBWaW5EZWNvZGVkPy50cmFpbGVyTGVuZ3RoPy5leGFjdCl4Lmxlbmd0aD14LnRwVmluRGVjb2RlZC50cmFpbGVyTGVuZ3Ro
+          LmV4YWN0OycnJykKIHAud3JpdGVfdGV4dChzKQo=
           PATCH
           python3 /tmp/nextpatch.py
           base64 -d > /tmp/extend_portal.py <<'SPECIALTYPATCH'
@@ -437,9 +443,15 @@ jobs:
           bnRyb2wtYWxsb3ctb3JpZ2luJzonKid9fSkpO2F3YWl0IHEuZ290bygnaHR0cDovLzEyNy4wLjAuMTo4NzY1LycrZGVwdCsnLmh0
           bWwnKTthd2FpdCBxLmxvY2F0b3IoJyN2aW4nKS5maWxsKCc0WURUSDFMMjVTNzI0NDA1MCcpO2F3YWl0IHEubG9jYXRvcignI3Rw
           LXZpbi1kZXRhaWxzJykud2FpdEZvcigpO2F3YWl0IHEubG9jYXRvcignI3NlcnZpY2VUeXBlJykuc2VsZWN0T3B0aW9uKCd0b3cn
-          KTthc3NlcnQuZXF1YWwoYXdhaXQgcS5sb2NhdG9yKCcjbGVuZ3RoJykuaW5wdXRWYWx1ZSgpLCcyOScpO2F3YWl0IHEuY2xvc2Uo
-          KTt9Y29uc29sZS5sb2coJ05ldyB1c2FiaWxpdHkgYnJvd3NlciB0ZXN0cyBwYXNzZWQnKTt9ZmluYWxseXthd2FpdCBicm93c2Vy
-          LmNsb3NlKCk7fX0pKCkuY2F0Y2goZT0+e2NvbnNvbGUuZXJyb3IoZSk7cHJvY2Vzcy5leGl0KDEpfSk7Cg==
+          KTthc3NlcnQuZXF1YWwoYXdhaXQgcS5sb2NhdG9yKCcjbGVuZ3RoJykuaW5wdXRWYWx1ZSgpLCcyOScpO2F3YWl0IHEucmVsb2Fk
+          KCk7YXdhaXQgcS5sb2NhdG9yKCcjc2VydmljZVR5cGUnKS5zZWxlY3RPcHRpb24oJ3RvdycpO2F3YWl0IHEubG9jYXRvcignI3Zp
+          bicpLmZpbGwoJzRZRFRIMUwyNVM3MjQ0MDUwJyk7YXdhaXQgcS5sb2NhdG9yKCcjdHAtdmluLWRldGFpbHMnKS53YWl0Rm9yKCk7
+          YXNzZXJ0LmVxdWFsKGF3YWl0IHEubG9jYXRvcignI2xlbmd0aCcpLmlucHV0VmFsdWUoKSwnMjknKTthd2FpdCBxLmxvY2F0b3Io
+          JyNsZW5ndGgnKS5maWxsKCczMScpO2F3YWl0IHEubG9jYXRvcignI3ZpbicpLmZpbGwoJzRZRFRIMUwyNVM3MjQ0MDUxJyk7YXdh
+          aXQgcS5sb2NhdG9yKCcjdHAtdmluLWRldGFpbHMnKS53YWl0Rm9yKCk7YXNzZXJ0LmVxdWFsKGF3YWl0IHEubG9jYXRvcignI2xl
+          bmd0aCcpLmlucHV0VmFsdWUoKSwnMzEnKTthd2FpdCBxLmNsb3NlKCk7fWNvbnNvbGUubG9nKCdOZXcgdXNhYmlsaXR5IGJyb3dz
+          ZXIgdGVzdHMgcGFzc2VkJyk7fWZpbmFsbHl7YXdhaXQgYnJvd3Nlci5jbG9zZSgpO319KSgpLmNhdGNoKGU9Pntjb25zb2xlLmVy
+          cm9yKGUpO3Byb2Nlc3MuZXhpdCgxKX0pOwo=
           NEWBROWSER
           node /tmp/next-browser.js
           base64 -d > /tmp/master-browser.js <<'TEST3'
