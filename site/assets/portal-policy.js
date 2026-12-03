@@ -1,9 +1,15 @@
 (function(root){
 'use strict';
 const cents=n=>Math.round(Number(n)*100);
-function standard(m,below=false,non=false){return non?125:m<=20?(below?150:100):m<=50?(below?175:125):m<=100?(below?250:200):m<=300?(below?300:250):(below?400:300);}
-function trailer(m){return {rate:m<400?3:m<=1000?2.5:2,fallback:m>=200&&m<=1000?((m<400?4.5:4)*m+200):null,localLimit:m>=200&&m<=1000?4*m:null};}
-function trailerQuote(tpg,basis,central){return Math.max(central?cents(tpg):0,cents(basis)+20000)/100;}
+function standard(m,below=false,non=false){return non?125:m<=20?(below?175:125):m<=50?(below?200:150):m<=100?(below?275:225):m<=300?(below?325:275):(below?425:325);}
+function savings(cost,tpg){return Number.isFinite(cost)&&Number.isFinite(tpg)&&tpg>0&&cents(tpg)-cents(cost)>=5000;}
+function over(cost,tpg){return cents(cost)-cents(tpg)>20000;}
+function pullable(m){return m<=100?200:m<=300?275:325;}
+function isPullable(x){return !!x&&(x.isBoat?!x.specializedBoat&&x.pullable===true:x.vehicleType==='travel-trailer'&&x.damageGate==='no'&&x.towConfirmed===true&&x.serviceType==='tow');}
+function boatMinimum(m){return m<=50?200:m<=200?300:500;}
+function target(m,cost,tpg,{non=false,specializedBoat=false,pullableUnit=false,specialty=false}={}){return specializedBoat?boatMinimum(m)+(specialty&&savings(cost,tpg)?(m<=20?50:100):0):pullableUnit?pullable(m):standard(m,savings(cost,tpg),non);}
+function trailer(m){return {rate:m<400?3:m<=1000?2.5:2,fallback:m>=200&&m<=1000?((m<400?4.5:4)*m+pullable(m)):null,localLimit:m>=200&&m<=1000?4*m:null};}
+function trailerQuote(tpg,basis,central,m){return Math.max(central?cents(tpg):0,cents(basis)+cents(pullable(m)))/100;}
 function concise(t){
  const out=[],add=(label,value)=>{if(value!==''&&value!=null&&value!==false)out.push(label+': '+value);};
  add('VIN',t.vin);add('Unit',[t.vinYear,t.vinMake,t.vinModel].filter(Boolean).join(' ')||t.unitDescription||'Pending');add('Vehicle class',t.vehicleType);add('Service',t.serviceType);if(['tow','split-tow'].includes(t.serviceType))add('Loaded miles',t.miles);
@@ -25,5 +31,5 @@ function concise(t){
  for(const flag of t.smartFlags||[])if(!/PROFILE INFERRED|LENGTH ESTIMATE|SPECIALTY EQUIPMENT/.test(flag))add('Safety flag',flag);
  return [...new Set(out)].join('\n');
 }
-root.TPPortalPolicy={standard,trailer,trailerQuote,concise};
+root.TPPortalPolicy={standard,trailer,trailerQuote,concise,savings,over,pullable,isPullable,boatMinimum,target};
 })(typeof window==='undefined'?globalThis:window);
