@@ -1,8 +1,5 @@
 name: Specialty quoting and independent dispatch tools
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/specialty-process.yml']
   workflow_dispatch:
 concurrency:
   group: tp-operations-portal-refs/heads/main
