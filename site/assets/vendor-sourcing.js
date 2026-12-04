@@ -20,7 +20,9 @@ const value=id=>e(id)?.value?.trim()||'';
 let unit=null;
 const box=document.createElement('div');box.id='tp-vendor-maps';box.style.cssText='grid-column:1/-1;margin:12px 0;padding:12px;border:1px solid currentColor;border-radius:8px';
 box.innerHTML='<strong>Google Maps vendor sourcing</strong><p>Search near pickup and delivery. Confirm vendor equipment, availability and rates directly.</p><label>Search category<select id="tp-map-category"><option value="auto">Automatic (unit / service)</option><option>towing service</option><option>light duty towing</option><option>medium duty towing</option><option>heavy duty towing</option><option>RV trailer towing and transport</option><option>boat transport service</option><option>mobile truck tire service</option><option>commercial roadside jump start service</option><option>towing and recovery service</option></select></label><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"><button type="button" id="tp-map-pickup">Search pickup vendors</button><button type="button" id="tp-map-delivery">Search delivery vendors</button></div><p id="tp-map-status" role="status" aria-live="polite"></p>';
-e(ids[1]).closest('label').parentElement.append(box);
+const vendorArea=ers?e('ers-vendors'):e('sq-p-name')?.closest('.sq-panel')?.parentElement;
+if(!vendorArea)throw Error('Vendor area not found');
+vendorArea.before(box);
 function loc(id){const z=value(id+'-zip');return /^\d{5}$/.test(z)?z:(root.TPZip?.location(id)||value(id));}
 function term(){const choice=value('tp-map-category');if(choice!=='auto')return choice;
  if(ers){const x=value('ers-input-source')==='auto'&&unit&&(unit.valid||unit.pricingReady)?unit:null;return category(x?.vehicleType||value('ers-m-type'),x?.serviceType||value('ers-m-service'),x?.isBoat);}
