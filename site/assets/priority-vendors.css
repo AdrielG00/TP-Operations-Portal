@@ -1,0 +1,7 @@
+#tp-priority-vendors[hidden],#tp-priority-status[hidden],#tp-priority-vendors [hidden]{display:none!important}
+#tp-priority-vendors{background:#fff;color:#172b40;border:1px solid #9aafbf;padding:12px 16px;margin:10px 0}
+#tp-priority-vendors h3{font-size:16px;color:#173b60;margin:0 0 8px;font-weight:750}
+#tp-priority-vendors .tp-priority-row{border-top:1px solid #dce4ec;padding:9px 0;font-size:13px;line-height:1.5;color:#172b40}
+#tp-priority-vendors .tp-priority-row strong{font-size:15px;font-weight:750}
+#tp-priority-vendors summary{cursor:pointer;font-weight:700;color:#173b60}
+#tp-priority-vendors p{font-size:13px;color:#34465a;margin:6px 0 0}
