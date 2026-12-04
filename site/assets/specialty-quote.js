@@ -59,7 +59,7 @@
  if(fallback){
   if(policy.fallback===null){set('sq-status','No fixed fallback for this mileage. Obtain a qualified vendor quote.');return;}
   el('sq-lead').closest('label').hidden=false;const price=policy.fallback, po=val('sq-po'), equipment=val('sq-equipment');
-  client=`Hello,\n\nPlease see below and advise if approved:\n\nPO/Unit #${po||'[enter PO]'}: ${money(price)}\nMileage: ${context.miles}\nEquipment: ${equipment||'[confirm equipment]'}\n\nLet us know if this is approved and we will plan accordingly.`;
+  client=`Hello,\n\nPlease see below and advise if approved:\n\nPO/Unit #${po||'[enter PO]'}: ${money(price)}\nMileage: ${context.miles}\n${root.TPZip?.lines()?root.TPZip.lines()+"\n":""}Equipment: ${equipment||'[confirm equipment]'}\n\nLet us know if this is approved and we will plan accordingly.`;
   internal=`ESTIMATED FALLBACK - no vendor secured\nClient quote: ${money(price)}\nEstimated carrier allowance: ${money(price-root.TPPortalPolicy.pullable(context.miles))}\nTarget profit: ${money(root.TPPortalPolicy.pullable(context.miles))} (not confirmed)\nQuoted client: ${val('sq-method')||'Not yet quoted'}`;
   el('sq-client').value=client;el('sq-note').value=internal;el('sq-copy-note').disabled=false;
   el('sq-copy-client').disabled=!(po&&equipment);const fallbackReady=!!(el('sq-fallback-check').checked&&el('sq-lead').checked&&(verified?verified.valid:el('sq-manual-confirm').checked));
@@ -76,7 +76,7 @@
  function milesForPreview(){return context.miles;}
  const first=r.swap?s:p, second=r.swap?p:s, miles=context.miles;
  root.TPSpecialty.current={result:r,primary:first,backup:r.eligible?second:null,miles,vehicleType:verified?verified.vehicleType:val('sq-type'),equipment:val('sq-equipment'),po:val('sq-po')};
- client=`Hello,\n\nPlease see below and advise if approved:\n\nPO/Unit #${val('sq-po')||'[enter PO]'}: ${money(r.quote)}\nMileage: ${miles}\nEquipment: ${val('sq-equipment')||'[confirm equipment]'}\n\nLet us know if this is approved and we will plan accordingly.`;
+ client=`Hello,\n\nPlease see below and advise if approved:\n\nPO/Unit #${val('sq-po')||'[enter PO]'}: ${money(r.quote)}\nMileage: ${miles}\n${root.TPZip?.lines()?root.TPZip.lines()+"\n":""}Equipment: ${val('sq-equipment')||'[confirm equipment]'}\n\nLet us know if this is approved and we will plan accordingly.`;
  internal=note(r,{...p,name:p.name||'[vendor name]'},{...s},method||'Not yet quoted',reason||'Not confirmed');
  el('sq-client').value=client;const basisVendor=first;
            internal+='\n- Vendor quoted off: '+(basisVendor.name||'[vendor name]')+' / '+money(r.basis);

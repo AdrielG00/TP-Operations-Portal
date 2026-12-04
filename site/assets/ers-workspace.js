@@ -67,7 +67,7 @@ function renderDisclaimer(chosen){
  const cost=v('ers-d-cost')!==''?n('ers-d-cost'):r&&Number.isFinite(rowCost(r))?rowCost(r):n('ers-calc-cost');
  const eta=v('ers-d-eta')!==''?n('ers-d-eta'):r?rowETA(r):NaN;
  const missing=[];if(!['tow','split-tow','jump','tire','winch','boat'].includes(service))missing.push('service');if(!Number.isFinite(cost)||cost<=0)missing.push('agreed rate');if(!Number.isFinite(eta)||eta<0)missing.push('ETA');
- e('ers-disclaimer').value=missing.length?'':disclaimer(service,cost,eta);set('ers-d-status',missing.length?'Enter '+missing.join(', '):'Disclaimer ready to copy. This does not authorize dispatch.');
+ e('ers-disclaimer').value=missing.length?'':([root.TPZip?.lines(undefined,non(service)),disclaimer(service,cost,eta)].filter(Boolean).join('\n\n'));set('ers-d-status',missing.length?'Enter '+missing.join(', '):'Disclaimer ready to copy. This does not authorize dispatch.');
 }
 function render(){
  resolveUnit();const valid=!!(unit?.valid||unit?.pricingReady);const priced=valid&&Number.isFinite(unit.tpg)&&unit.tpg>0;
