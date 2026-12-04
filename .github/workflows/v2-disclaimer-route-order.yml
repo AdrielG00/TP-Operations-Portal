@@ -1,0 +1,99 @@
+name: Dispatch Disclaimer Route Order
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Update route wording and mileage
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          def edit(path, pairs):
+              p=Path(path); s=p.read_text(encoding='utf-8')
+              for old,new in pairs:
+                  if new in s: continue
+                  assert s.count(old)==1, (path,old,s.count(old))
+                  s=s.replace(old,new,1)
+              p.write_text(s,encoding='utf-8')
+          helper=r'''(function(root){
+          'use strict';
+          function route(pickup,dropoff,miles,nonTow=false){
+            const p=String(pickup||'').trim(),d=String(dropoff||'').trim();
+            if(nonTow)return p?' at '+p:'';
+            const m=miles==null||String(miles).trim()===''?NaN:Number(miles);
+            const loc=p&&d?' from '+p+' to '+d:p?' from '+p:d?' to '+d:'';
+            return loc+(Number.isFinite(m)&&m>=0?' - '+m+' total loaded miles':'');
+          }
+          if(typeof module!=='undefined'&&module.exports)module.exports=route;
+          root.TPDisclaimerRoute=route;
+          })(typeof window==='undefined'?globalThis:window);
+          '''
+          Path('site/assets/disclaimer-route.js').write_text(helper,encoding='utf-8')
+          edit('site/assets/specialty-disclaimer.js',[
+            (" let disclaimer=`We are dispatching", " const nonTow=e('sd-dept').value==='ers'&&['jump','tire','winch'].includes(e('sd-service').value);const route=window.TPDisclaimerRoute(window.TPZip?.location('sd-pickup')||e('sd-pickup').value,window.TPZip?.location('sd-dropoff')||e('sd-dropoff').value,e('sd-miles').value,nonTow);\n let disclaimer=`We are dispatching"),
+            ('${money(cost)} all-inclusive with an ETA','${money(cost)} all-inclusive${route} with an ETA'),
+            ('${money(cost)} including all taxes and fees with an ETA','${money(cost)} including all taxes and fees${route} with an ETA'),
+            ("out.value=[window.TPZip?.lines(undefined,e('sd-dept').value==='ers'&&['jump','tire','winch'].includes(e('sd-service').value)),disclaimer].filter(Boolean).join('\\n\\n');",'out.value=disclaimer;'),
+            ("function mode(){const ers=e('sd-dept').value==='ers';", "function mode(){const ers=e('sd-dept').value==='ers';const nonTow=ers&&['jump','tire','winch'].includes(e('sd-service').value);e('sd-miles-row').hidden=nonTow;"),
+            ("e('sd-form').addEventListener('reset',()=>setTimeout(mode,0));mode();", "e('sd-service').addEventListener('change',mode);e('sd-form').addEventListener('reset',()=>setTimeout(mode,0));mode();")])
+          edit('site/specialty-disclaimer.html',[
+            ('<script defer src="assets/specialty-disclaimer.js?v=zip2"></script>', '<script defer src="assets/disclaimer-route.js?v=1"></script><script defer src="assets/specialty-disclaimer.js?v=route3"></script>'),
+            ('<label>All-in vendor rate ($)', '<label id="sd-miles-row">Total loaded miles (optional)<input id="sd-miles" type="number" min="0" step="any"></label><label>All-in vendor rate ($)')])
+          edit('site/assets/ers-workspace.js',[
+            ('function disclaimer(serviceType,cost,eta){','function disclaimer(serviceType,cost,eta,route=""){'),
+            ('${money(cost)} including all taxes and fees with an ETA','${money(cost)} including all taxes and fees${route} with an ETA'),
+            ("([root.TPZip?.lines(undefined,non(service)),disclaimer(service,cost,eta)].filter(Boolean).join('\\n\\n'))", "disclaimer(service,cost,eta,root.TPDisclaimerRoute(root.TPZip?.location('ers-pickup')||v('ers-pickup'),root.TPZip?.location('ers-dropoff')||v('ers-dropoff'),!non(service)&&!non(unit.serviceType)&&Number.isFinite(unit.miles)?unit.miles:null,non(service)))")])
+          p=Path('site/ers.html');s=p.read_text(encoding='utf-8')
+          import re
+          tag='<script defer src="assets/disclaimer-route.js?v=1"></script>'
+          if tag not in s:
+              s,n=re.subn(r'<script defer src="assets/ers-workspace\.js(?:\?[^" ]*)?"></script>',tag+'<script defer src="assets/ers-workspace.js?v=route3"></script>',s,count=1)
+              assert n==1
+          p.write_text(s,encoding='utf-8')
+          PY
+          node --check site/assets/disclaimer-route.js
+          node --check site/assets/specialty-disclaimer.js
+          node --check site/assets/ers-workspace.js
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          const route=require('./site/assets/disclaimer-route.js');
+          assert.equal(route('Miami, FL','Orlando, FL',230),' from Miami, FL to Orlando, FL - 230 total loaded miles');
+          assert.equal(route('Miami, FL','Orlando, FL',230,true),' at Miami, FL');
+          assert.equal(route('','',''),'');
+          assert.equal(route('Miami, FL','Orlando, FL',''),' from Miami, FL to Orlando, FL');
+          assert.equal(route('A','B',0),' from A to B - 0 total loaded miles');
+          JS
+          git diff --check
+      - name: Commit disclaimer changes
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/assets/disclaimer-route.js site/assets/specialty-disclaimer.js site/assets/ers-workspace.js site/specialty-disclaimer.html site/ers.html
+          if ! git diff --cached --quiet; then
+            git commit -m 'Place dispatch route and loaded mileage after agreed rate'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
