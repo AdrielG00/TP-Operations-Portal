@@ -1,6 +1,6 @@
 name: Accident Response Quick Access
-on:
-  workflow_dispatch:
+"on":
+  workflow_dispatch: {}
 permissions:
   contents: write
   pages: write
@@ -50,7 +50,7 @@ jobs:
               assert s.count(anchor)==1
               s=s.replace(anchor,addition,1)
           # Repair known mojibake in existing accident UI using ASCII equivalents.
-          for bad,good in [('Ã¢â‚¬â€','-'),('Ã¢â‚¬â€œ','-'),('Ãƒâ€”','x')]: s=s.replace(bad,good)
+          for bad,good in [('\u00e2\u20ac\u201d','-'),('\u00e2\u20ac\u201c','-'),('\u00c3\u2014','x')]: s=s.replace(bad,good)
           p.write_text(s)
           p=Path('site/ers.html');s=p.read_text()
           assert 'id="tp-accident-toggle"' in s and 'id="tp-accident"' in s
