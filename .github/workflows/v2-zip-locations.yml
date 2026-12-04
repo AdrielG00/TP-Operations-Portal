@@ -1,0 +1,157 @@
+name: V2 ZIP Location Integration
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/v2-zip-locations.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: ${{ github.repository == 'AdrielG00/TP-Operations-Portal' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply ZIP integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f site/assets/zip-locations.js ]; then
+            base64 -d > /tmp/tp-zip-patch.py <<'PATCH'
+          ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCmltcG9ydCByZQpiYXNlPVBhdGgoJ3NpdGUnKQpkZWYgcmVwbGFjZShzLGEsYik6CiAg
+          ICBpZiBzLmNvdW50KGEpIT0xOiByYWlzZSBSdW50aW1lRXJyb3IoJ0V4cGVjdGVkIGV4YWN0bHkgb25lIGFuY2hvcjogJythWzox
+          MjBdKQogICAgcmV0dXJuIHMucmVwbGFjZShhLGIsMSkKZGVmIGVkaXQocCxmbik6CiAgICBmPWJhc2UvcDsgb2xkPWYucmVhZF90
+          ZXh0KCk7IG5ldz1mbihvbGQpOyBmLndyaXRlX3RleHQobmV3KQpqcz1yJycnKGZ1bmN0aW9uKHJvb3QpewondXNlIHN0cmljdCc7
+          CmNvbnN0IGU9aWQ9PmRvY3VtZW50LmdldEVsZW1lbnRCeUlkKGlkKSwgY2FjaGU9bmV3IE1hcCgpOwpjb25zdCBwYWlycz1bWydl
+          cnMtcGlja3VwJywnZXJzLWRyb3BvZmYnXSxbJ3NxLWd1aWRlLXBpY2t1cCcsJ3NxLWd1aWRlLWRyb3BvZmYnXSxbJ3NkLXBpY2t1
+          cCcsJ3NkLWRyb3BvZmYnXV0uZmluZChwPT5lKHBbMF0pKTsKaWYoIXBhaXJzKXJldHVybjsKY29uc3QgY2xlYW49eD0+U3RyaW5n
+          KHh8fCcnKS50cmltKCk7CmNvbnN0IHppcE9mPXg9PmNsZWFuKHgpLm1hdGNoKC8oPzpefFxzKShcZHs1fSkkLyk/LlsxXXx8Jyc7
+          CmZ1bmN0aW9uIGZvcm1hdChjaXR5LHppcCl7cmV0dXJuIFtjbGVhbihjaXR5KSxjbGVhbih6aXApXS5maWx0ZXIoQm9vbGVhbiku
+          am9pbignICcpO30KZnVuY3Rpb24gbG9jYXRpb24oaWQpe2NvbnN0IHg9Y2xlYW4oZShpZCk/LnZhbHVlKSwgej1jbGVhbihlKGlk
+          KyctemlwJyk/LnZhbHVlKTtyZXR1cm4geiYmL15cZHs1fSQvLnRlc3QoeikmJnppcE9mKHgpIT09ej9mb3JtYXQoeCx6KTp4O30K
+          ZnVuY3Rpb24gbGluZXMoaWRzPXBhaXJzLG5vblRvdz1mYWxzZSl7cmV0dXJuIGlkcy5maWx0ZXIoKF8saSk9PiFub25Ub3d8fGk9
+          PT0wKS5tYXAoKGlkLGkpPT57Y29uc3QgeD1sb2NhdGlvbihpZCk7cmV0dXJuIHg/KGk/J0RlbGl2ZXJ5OiAnOidQaWNrdXA6ICcp
+          K3g6Jyc7fSkuZmlsdGVyKEJvb2xlYW4pLmpvaW4oJ1xuJyk7fQpyb290LlRQWmlwPXtsb2NhdGlvbixsaW5lc307CmZvcihjb25z
+          dCBpZCBvZiBwYWlycyl7Y29uc3QgY2l0eT1lKGlkKSx6aXA9ZShpZCsnLXppcCcpLHN0YXR1cz1lKGlkKyctemlwLXN0YXR1cycp
+          O2xldCBzZXE9MCxjb250cm9sbGVyPW51bGw7CiBmdW5jdGlvbiBub3RpZnkoKXtjaXR5LmRpc3BhdGNoRXZlbnQobmV3IEV2ZW50
+          KCdpbnB1dCcse2J1YmJsZXM6dHJ1ZX0pKTt9CiBmdW5jdGlvbiBzeW5jKCl7c2VxKys7Y29udHJvbGxlcj8uYWJvcnQoKTt6aXAu
+          dmFsdWU9emlwT2YoY2l0eS52YWx1ZSk7c3RhdHVzLnRleHRDb250ZW50PScnO30KIHppcC5hZGRFdmVudExpc3RlbmVyKCdpbnB1
+          dCcsYXN5bmMoKT0+e2NvbnN0IHRva2VuPSsrc2VxO2NvbnRyb2xsZXI/LmFib3J0KCk7Y29uc3Qgej16aXAudmFsdWUucmVwbGFj
+          ZSgvXEQvZywnJykuc2xpY2UoMCw1KTt6aXAudmFsdWU9ejtjaXR5LnZhbHVlPScnO25vdGlmeSgpO3N0YXR1cy50ZXh0Q29udGVu
+          dD16Lmxlbmd0aD09PTU/J0xvb2tpbmcgdXAgWklQ4oCmJzp6PydFbnRlciA1IGRpZ2l0cy4nOicnO2lmKHoubGVuZ3RoIT09NSly
+          ZXR1cm47CiBjaXR5LnZhbHVlPXo7bm90aWZ5KCk7Y29udHJvbGxlcj1uZXcgQWJvcnRDb250cm9sbGVyKCk7Y29uc3QgdGltZW91
+          dD1zZXRUaW1lb3V0KCgpPT5jb250cm9sbGVyLmFib3J0KCksNjAwMCk7CiB0cnl7bGV0IHBsYWNlcz1jYWNoZS5nZXQoeik7aWYo
+          IXBsYWNlcyl7Y29uc3Qgcj1hd2FpdCBmZXRjaCgnaHR0cHM6Ly9hcGkuemlwcG9wb3RhbS51cy91cy8nK3ose3NpZ25hbDpjb250
+          cm9sbGVyLnNpZ25hbH0pO2lmKCFyLm9rKXRocm93IEVycm9yKCdaSVAgbG9va3VwIHVuYXZhaWxhYmxlJyk7Y29uc3Qgaj1hd2Fp
+          dCByLmpzb24oKTtwbGFjZXM9ai5wbGFjZXM7aWYoIUFycmF5LmlzQXJyYXkocGxhY2VzKXx8IXBsYWNlcy5sZW5ndGgpdGhyb3cg
+          RXJyb3IoJ05vIGxvY2F0aW9uJyk7Y2FjaGUuc2V0KHoscGxhY2VzKTt9aWYodG9rZW4hPT1zZXF8fHppcC52YWx1ZSE9PXopcmV0
+          dXJuO2NvbnN0IHA9cGxhY2VzWzBdO2NpdHkudmFsdWU9Zm9ybWF0KHBbJ3BsYWNlIG5hbWUnXSsnLCAnK3BbJ3N0YXRlIGFiYnJl
+          dmlhdGlvbiddLHopO3N0YXR1cy50ZXh0Q29udGVudD1wbGFjZXMubGVuZ3RoPjE/J011bHRpcGxlIHBsYWNlcyByZXR1cm5lZDsg
+          Y29uZmlybSBjaXR5L3N0YXRlLic6J0NpdHkvc3RhdGUgcG9wdWxhdGVkOyBjb25maXJtIGxvY2F0aW9uLic7bm90aWZ5KCk7fWNh
+          dGNoKGVycil7aWYodG9rZW4hPT1zZXEpcmV0dXJuO3N0YXR1cy50ZXh0Q29udGVudD0nTG9va3VwIHVuYXZhaWxhYmxlLiBFbnRl
+          ciBjaXR5L3N0YXRlIG1hbnVhbGx5OyBaSVAgcmV0YWluZWQuJzt9ZmluYWxseXtjbGVhclRpbWVvdXQodGltZW91dCk7fX0pOwog
+          Y2l0eS5hZGRFdmVudExpc3RlbmVyKCdpbnB1dCcsZXY9PntpZighZXYuaXNUcnVzdGVkKXJldHVybjtzZXErKztjb250cm9sbGVy
+          Py5hYm9ydCgpO3N0YXR1cy50ZXh0Q29udGVudD0nJzt9KTsKIGNpdHkuYWRkRXZlbnRMaXN0ZW5lcignY2hhbmdlJywoKT0+e2Nv
+          bnN0IHo9emlwLnZhbHVlO2lmKC9eXGR7NX0kLy50ZXN0KHopJiZ6aXBPZihjaXR5LnZhbHVlKSE9PXope2NpdHkudmFsdWU9Zm9y
+          bWF0KGNpdHkudmFsdWUseik7bm90aWZ5KCk7fX0pOwogcm9vdC5hZGRFdmVudExpc3RlbmVyKCd0cC1lcnMtcmVzZXQnLHN5bmMp
+          O3Jvb3QuYWRkRXZlbnRMaXN0ZW5lcigndHAtc3BlY2lhbHR5LXJlc2V0JyxzeW5jKTtjaXR5LmNsb3Nlc3QoJ2Zvcm0nKT8uYWRk
+          RXZlbnRMaXN0ZW5lcigncmVzZXQnLCgpPT5zZXRUaW1lb3V0KHN5bmMsMCkpOwogc3luYygpOwp9Ci8vIEV4aXN0aW5nIHNhdmVk
+          IGxvY2F0aW9uIHN0cmluZ3MgcmVtYWluIGJhY2t3YXJkIGNvbXBhdGlibGU7IHNhdmUgWklQIGluZGVwZW5kZW50bHkuCmlmKHJv
+          b3QuVFBTYXZlZFdvcmtzcGFjZSl7Y29uc3Qgdz1yb290LlRQU2F2ZWRXb3Jrc3BhY2UscmVhZD13LnJlYWQscmVzdG9yZT13LnJl
+          c3RvcmU7dy5yZWFkPWZ1bmN0aW9uKCl7Y29uc3QgZGF0YT1yZWFkLmNhbGwodyk7ZGF0YS56aXBDb2Rlcz1PYmplY3QuZnJvbUVu
+          dHJpZXMocGFpcnMubWFwKGlkPT5baWQsZShpZCsnLXppcCcpLnZhbHVlXSkpO3JldHVybiBkYXRhO307dy5yZXN0b3JlPWZ1bmN0
+          aW9uKGRhdGEpe3Jvb3QuZGlzcGF0Y2hFdmVudChuZXcgRXZlbnQoJ3RwLXppcC1yZXN0b3JlZCcpKTtmb3IoY29uc3QgaWQgb2Yg
+          cGFpcnMpe2UoaWQrJy16aXAnKS52YWx1ZT1kYXRhLnppcENvZGVzPy5baWRdfHx6aXBPZihkYXRhLmZpZWxkcz8uW2lkXSk7fXJl
+          c3RvcmUuY2FsbCh3LGRhdGEpO307fQovLyBFeHBsaWNpdCBoYW5kb2ZmOiBvbmx5IHdoZW4gb3BlbmluZyBhIGRpc2NsYWltZXIg
+          ZnJvbSB0aGUgYWN0aXZlIFNwZWNpYWx0eSBxdW90ZS4KaWYocGFpcnNbMF09PT0nc3EtZ3VpZGUtcGlja3VwJylkb2N1bWVudC5x
+          dWVyeVNlbGVjdG9yQWxsKCdhW2hyZWY9InNwZWNpYWx0eS1kaXNjbGFpbWVyLmh0bWwiXScpLmZvckVhY2goYT0+YS5hZGRFdmVu
+          dExpc3RlbmVyKCdjbGljaycsZXY9PntpZihldi5jdHJsS2V5fHxldi5tZXRhS2V5fHxldi5zaGlmdEtleXx8ZXYuYWx0S2V5KXJl
+          dHVybjtldi5wcmV2ZW50RGVmYXVsdCgpO2NvbnN0IHU9bmV3IFVSTChhLmhyZWYpO2Zvcihjb25zdCBbaSxpZF0gb2YgcGFpcnMu
+          ZW50cmllcygpKXtjb25zdCB2YWx1ZT1sb2NhdGlvbihpZCk7aWYodmFsdWUpdS5zZWFyY2hQYXJhbXMuc2V0KGk/J2RlbGl2ZXJ5
+          JzoncGlja3VwJyx2YWx1ZSk7fXJvb3QubG9jYXRpb24uYXNzaWduKHUuaHJlZik7fSkpOwppZihwYWlyc1swXT09PSdzZC1waWNr
+          dXAnKXtjb25zdCBxPW5ldyBVUkxTZWFyY2hQYXJhbXMocm9vdC5sb2NhdGlvbi5zZWFyY2gpO2Zvcihjb25zdCBbaSxpZF0gb2Yg
+          cGFpcnMuZW50cmllcygpKXtjb25zdCB2YWx1ZT1xLmdldChpPydkZWxpdmVyeSc6J3BpY2t1cCcpO2lmKHZhbHVlKXtlKGlkKS52
+          YWx1ZT12YWx1ZS5zbGljZSgwLDE2MCk7ZShpZCsnLXppcCcpLnZhbHVlPXppcE9mKHZhbHVlKTt9fWlmKHEuaGFzKCdwaWNrdXAn
+          KXx8cS5oYXMoJ2RlbGl2ZXJ5JykpaGlzdG9yeS5yZXBsYWNlU3RhdGUobnVsbCwnJyxyb290LmxvY2F0aW9uLnBhdGhuYW1lKTt9
+          Cn0pKHdpbmRvdyk7CicnJwojIFJlc3RvcmUgbXVzdCBpbnZhbGlkYXRlIGluLWZsaWdodCBsb29rdXAgd2l0aG91dCBkaXNjYXJk
+          aW5nIHNlcGFyYXRlbHkgc2F2ZWQgWklQLgpqcz1qcy5yZXBsYWNlKCJyb290LmFkZEV2ZW50TGlzdGVuZXIoJ3RwLWVycy1yZXNl
+          dCcsc3luYyk7IiwgInJvb3QuYWRkRXZlbnRMaXN0ZW5lcigndHAtemlwLXJlc3RvcmVkJywoKT0+e3NlcSsrO2NvbnRyb2xsZXI/
+          LmFib3J0KCk7c3RhdHVzLnRleHRDb250ZW50PScnO30pO3Jvb3QuYWRkRXZlbnRMaXN0ZW5lcigndHAtZXJzLXJlc2V0JyxzeW5j
+          KTsiKQojIEtlZXAgY2l0eStaSVAgc3luY2hyb25pemVkIG9uIG1hbnVhbCBlbnRyeSwgYnV0IGRvIG5vdCBhZGQgcmVxdWlyZW1l
+          bnRzLgooYmFzZS8nYXNzZXRzL3ppcC1sb2NhdGlvbnMuanMnKS53cml0ZV90ZXh0KGpzKQpkZWYgZmllbGRzKGlkLGxhYmVsKToK
+          ICAgIHJldHVybiBmJzxsYWJlbD57bGFiZWx9IFpJUCAob3B0aW9uYWwpPGlucHV0IGlkPSJ7aWR9LXppcCIgaW5wdXRtb2RlPSJu
+          dW1lcmljIiBtYXhsZW5ndGg9IjUiIGF1dG9jb21wbGV0ZT0ib2ZmIiBwbGFjZWhvbGRlcj0iNS1kaWdpdCBaSVAiPjxzbWFsbCBp
+          ZD0ie2lkfS16aXAtc3RhdHVzIiByb2xlPSJzdGF0dXMiIGFyaWEtbGl2ZT0icG9saXRlIj48L3NtYWxsPjwvbGFiZWw+PGxhYmVs
+          PntsYWJlbH0gY2l0eS9zdGF0ZSAoZWRpdGFibGUpPGlucHV0IGlkPSJ7aWR9IiBhdXRvY29tcGxldGU9Im9mZiI+PC9sYWJlbD4n
+          CmRlZiBhZGRzY3JpcHQocyk6CiAgICB0YWc9JzxzY3JpcHQgZGVmZXIgc3JjPSJhc3NldHMvemlwLWxvY2F0aW9ucy5qcz92PTEi
+          Pjwvc2NyaXB0PicKICAgIG09cmUuc2VhcmNoKHInPHNjcmlwdCBkZWZlciBzcmM9ImFzc2V0cy9zYXZlZC1tb3Zlcy5qc1teIl0q
+          Ij48L3NjcmlwdD4nLHMpCiAgICByZXR1cm4gc1s6bS5zdGFydCgpXSt0YWcrc1ttLnN0YXJ0KCk6XSBpZiBtIGVsc2UgcmVwbGFj
+          ZShzLCc8L2hlYWQ+Jyx0YWcrJzwvaGVhZD4nKQpmb3IgcGFnZSxwYWlycyBpbiBbKCdlcnMuaHRtbCcsWygnZXJzLXBpY2t1cCcs
+          J1BpY2t1cCcpLCgnZXJzLWRyb3BvZmYnLCdEZWxpdmVyeScpXSksKCdzcGVjaWFsdHkuaHRtbCcsWygnc3EtZ3VpZGUtcGlja3Vw
+          JywnUGlja3VwJyksKCdzcS1ndWlkZS1kcm9wb2ZmJywnRGVsaXZlcnknKV0pXToKICAgIGRlZiB0cmFuc2Zvcm0ocyk6CiAgICAg
+          ICAgZm9yIGlkLGxhYmVsIGluIHBhaXJzOgogICAgICAgICAgICBwYXR0ZXJuPXJmJzxsYWJlbD5bXjxdKjxpbnB1dCBpZD0ie2lk
+          fSIgYXV0b2NvbXBsZXRlPSJvZmYiPjwvbGFiZWw+JwogICAgICAgICAgICBzLG49cmUuc3VibihwYXR0ZXJuLGxhbWJkYSBtOmZp
+          ZWxkcyhpZCxsYWJlbCkscykKICAgICAgICAgICAgaWYgbiE9MTpyYWlzZSBSdW50aW1lRXJyb3IoJ0xvY2F0aW9uIGZpZWxkIG1p
+          c3Npbmc6ICcraWQpCiAgICAgICAgcmV0dXJuIGFkZHNjcmlwdChzKQogICAgZWRpdChwYWdlLHRyYW5zZm9ybSkKZWRpdCgnc3Bl
+          Y2lhbHR5LWRpc2NsYWltZXIuaHRtbCcsbGFtYmRhIHM6YWRkc2NyaXB0KHJlcGxhY2UocywnPGxhYmVsPkFsbC1pbiB2ZW5kb3Ig
+          cmF0ZSAoJCknLCAnPGRpdiBjbGFzcz0ic3EtZ3JpZCI+JytmaWVsZHMoJ3NkLXBpY2t1cCcsJ1BpY2t1cCcpK2ZpZWxkcygnc2Qt
+          ZHJvcG9mZicsJ0RlbGl2ZXJ5JykrJzwvZGl2PjxsYWJlbD5BbGwtaW4gdmVuZG9yIHJhdGUgKCQpJykpKQojIEtlZXAgZXhpc3Rp
+          bmcgZGlzY2xhaW1lciBhbmQgcXVvdGUgYmVoYXZpb3IsIGFkZGluZyBvbmx5IG9wdGlvbmFsIGxvY2F0aW9uIHRleHQuCmVkaXQo
+          J2Fzc2V0cy9lcnMtd29ya3NwYWNlLmpzJyxsYW1iZGEgczpyZXBsYWNlKHMsImUoJ2Vycy1kaXNjbGFpbWVyJykudmFsdWU9bWlz
+          c2luZy5sZW5ndGg/Jyc6ZGlzY2xhaW1lcihzZXJ2aWNlLGNvc3QsZXRhKTsiLCAiZSgnZXJzLWRpc2NsYWltZXInKS52YWx1ZT1t
+          aXNzaW5nLmxlbmd0aD8nJzooW3Jvb3QuVFBaaXA/LmxpbmVzKHVuZGVmaW5lZCxub24oc2VydmljZSkpLGRpc2NsYWltZXIoc2Vy
+          dmljZSxjb3N0LGV0YSldLmZpbHRlcihCb29sZWFuKS5qb2luKCdcXG5cXG4nKSk7IikpCmVkaXQoJ2Fzc2V0cy9zcGVjaWFsdHkt
+          ZGlzY2xhaW1lci5qcycsbGFtYmRhIHM6cmVwbGFjZShzLCdvdXQudmFsdWU9ZGlzY2xhaW1lcjtjb3B5LmRpc2FibGVkPWZhbHNl
+          OycsIm91dC52YWx1ZT1bd2luZG93LlRQWmlwPy5saW5lcyh1bmRlZmluZWQsZSgnc2QtZGVwdCcpLnZhbHVlPT09J2VycycmJlsn
+          anVtcCcsJ3RpcmUnLCd3aW5jaCddLmluY2x1ZGVzKGUoJ3NkLXNlcnZpY2UnKS52YWx1ZSkpLGRpc2NsYWltZXJdLmZpbHRlcihC
+          b29sZWFuKS5qb2luKCdcXG5cXG4nKTtjb3B5LmRpc2FibGVkPWZhbHNlOyIpKQpkZWYgcXVvdGUocyk6CiAgICBmb3IgbWlsZWFn
+          ZSBpbiBbJ2NvbnRleHQubWlsZXMnLCdtaWxlcyddOgogICAgICAgIGE9J01pbGVhZ2U6ICR7JyttaWxlYWdlKyd9XFxuRXF1aXBt
+          ZW50OicKICAgICAgICBiPSdNaWxlYWdlOiAkeycrbWlsZWFnZSsnfVxcbiR7cm9vdC5UUFppcD8ubGluZXMoKT9yb290LlRQWmlw
+          LmxpbmVzKCkrIlxcbiI6IiJ9RXF1aXBtZW50OicKICAgICAgICBzPXJlcGxhY2UocyxhLGIpCiAgICByZXR1cm4gcwplZGl0KCdh
+          c3NldHMvc3BlY2lhbHR5LXF1b3RlLmpzJyxxdW90ZSkKIyBFbnN1cmUgY2hhbmdlZCBzY3JpcHRzIGJ5cGFzcyBwcmV2aW91cyBj
+          YWNoZWQgdmVyc2lvbnMsIHdpdGhvdXQgYXNzdW1pbmcgcHJpb3IgTlBBIHZlcnNpb24uCmZvciBwYWdlLGFzc2V0IGluIFsoJ2Vy
+          cy5odG1sJywnZXJzLXdvcmtzcGFjZS5qcycpLCgnc3BlY2lhbHR5Lmh0bWwnLCdzcGVjaWFsdHktcXVvdGUuanMnKSwoJ3NwZWNp
+          YWx0eS1kaXNjbGFpbWVyLmh0bWwnLCdzcGVjaWFsdHktZGlzY2xhaW1lci5qcycpXToKICAgIGVkaXQocGFnZSxsYW1iZGEgczpy
+          ZS5zdWIocicoJytyZS5lc2NhcGUoYXNzZXQpK3InKSg/Olw/dj1bXiJcc10rKT8iJyxyJ1wxP3Y9emlwMiInLHMsY291bnQ9MSkp
+          Cg==
+          PATCH
+            python /tmp/tp-zip-patch.py
+          fi
+          for f in zip-locations ers-workspace specialty-quote specialty-disclaimer; do node --check "site/assets/$f.js"; done
+          python - <<'CHECK'
+          from pathlib import Path
+          for page,ids in [('ers.html',['ers-pickup','ers-dropoff']),('specialty.html',['sq-guide-pickup','sq-guide-dropoff']),('specialty-disclaimer.html',['sd-pickup','sd-dropoff'])]:
+              s=(Path('site')/page).read_text()
+              for id in ids:
+                  assert s.count('id="'+id+'-zip"')==1, id
+                  assert s.count('id="'+id+'"')==1, id
+              assert s.count('assets/zip-locations.js?v=1')==1, page
+          CHECK
+      - name: Commit validated files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- site/ers.html site/specialty.html site/specialty-disclaimer.html site/assets/zip-locations.js site/assets/ers-workspace.js site/assets/specialty-quote.js site/assets/specialty-disclaimer.js
+          if ! git diff --cached --quiet; then git commit -m 'V2 ZIP location integration'; git push origin HEAD:main; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
