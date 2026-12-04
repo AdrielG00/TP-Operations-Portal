@@ -1,0 +1,131 @@
+name: Portal Readability and Compact Layout
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Install presentation-only update
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p site/assets
+          cat > site/assets/workspace-compact.css <<'CSS'
+          /* Workspace presentation only. Existing validation and calculation logic remains untouched. */
+          body.tp-portal { --tp-ink:#172b40; --tp-muted:#394b5e; --tp-paper:#eaf0f5; --tp-line:#b8c6d4; --text:#172b40; --muted:#394b5e; --surface:#fff; --border:#b8c6d4; font-weight:500; font-size:15px; }
+          .tp-dashboard {color:#172b40;line-height:1.5;}
+          .tp-dashboard .tp-hero {padding:16px 22px;margin-bottom:14px;}
+          .tp-dashboard .tp-hero h1 {font-size:26px;margin:0 0 5px;color:#fff;font-weight:750;}
+          .tp-dashboard .tp-hero p {color:#e5edf5;font-size:14px;font-weight:500;}
+          .tp-dashboard .tp-section {margin-bottom:16px;}
+          .tp-dashboard .ers-panel,.tp-dashboard .sq-panel,.tp-dashboard .tp-boat-panel,.tp-dashboard .card {background:#fff;color:#172b40;border:1px solid #b8c6d4;box-shadow:none;border-radius:9px;padding:15px;margin:10px 0;backdrop-filter:none;}
+          .tp-dashboard h2,.tp-dashboard h3 {font-weight:750;line-height:1.3;}
+          .tp-dashboard h2 {font-size:19px;}
+          .tp-dashboard h3 {font-size:16px;}
+          .tp-dashboard label,.tp-dashboard summary {font-size:14px;font-weight:650;color:inherit;}
+          .tp-dashboard label {margin:5px 0;}
+          .tp-dashboard .helper-text,.tp-dashboard .small-text,.tp-dashboard .ers-muted,.tp-dashboard .summary-item span,.tp-dashboard .section-eyebrow,.tp-dashboard .tp-card p {color:#394b5e;font-weight:500;font-size:13px;}
+          .tp-dashboard .field-grid,.tp-dashboard .ers-grid,.tp-dashboard .sq-grid {gap:9px 12px;}
+          .tp-dashboard .verification-layout {gap:12px;margin-top:8px;}
+          .tp-dashboard .section-heading {margin-bottom:10px;}
+          .tp-dashboard .summary-list {gap:5px;margin-bottom:10px;}
+          .tp-dashboard .summary-item,.tp-dashboard .subcard {background:#f3f6fa;color:#172b40;border:1px solid #c7d2df;border-radius:7px;padding:9px 12px;}
+          .tp-dashboard .split-layout,.tp-dashboard .action-row {margin-top:12px;gap:8px;}
+          .tp-dashboard input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=button]):not([type=submit]),.tp-dashboard select,.tp-dashboard textarea {background:#fff;color:#172b40;border:1px solid #75869a;border-radius:6px;padding:8px 10px;font-size:14px;font-weight:500;min-height:40px;}
+          .tp-dashboard input::placeholder,.tp-dashboard textarea::placeholder {color:#526477;opacity:1;}
+          .tp-dashboard input[type=checkbox],.tp-dashboard input[type=radio] {width:18px;height:18px;min-width:18px;accent-color:#173b60;vertical-align:middle;}
+          .tp-dashboard textarea:not(.script-output) {line-height:1.5;}
+          .tp-dashboard textarea.script-output,.tp-dashboard textarea.script-output:focus,.tp-dashboard textarea.script-output:focus-visible {background:#f3f6fa!important;background-image:none!important;color:#172b40!important;font-family:inherit;min-height:220px;}
+          .tp-dashboard pre {background:#f3f6fa;color:#172b40;border:1px solid #c7d2df;white-space:pre-wrap;overflow-wrap:anywhere;}
+          .tp-dashboard button:not(:disabled) {background:#173b60;color:#fff;font-size:14px;font-weight:650;border:1px solid #173b60;border-radius:6px;box-shadow:none;transform:none;}
+          .tp-dashboard button.button-secondary:not(:disabled) {background:#fff;color:#173b60;}
+          .tp-dashboard button:disabled {background:#e2e8f0;color:#526477;border:1px solid #b8c6d4;opacity:1;}
+          .tp-dashboard :focus-visible {outline:3px solid #236ab1!important;outline-offset:2px;}
+          .tp-dashboard .ers-ok {color:#12603b;font-weight:700;}.tp-dashboard .ers-warn,.tp-dashboard .sq-warning,.tp-dashboard .tp-boat-warning {color:#884000;font-weight:700;}.tp-dashboard .ers-block,#sq-npa-warning {color:#a51e24!important;font-weight:750;}
+          .tp-dashboard .ers-sticky {padding:9px 12px;gap:8px;}.tp-dashboard .ers-sticky small {color:#e5edf5;font-size:12px;font-weight:600;}.tp-dashboard .ers-sticky strong {color:#fff;}
+          .tp-dashboard .sq-metrics div {background:#edf2f7;border:1px solid #c7d2df;}.tp-dashboard .sq-metrics span {color:#394b5e;font-weight:600;}
+          .tp-dashboard .ers-note-grid textarea {min-height:9rem!important;}
+          .tp-dashboard #tp-vendor-maps {background:#f3f6fa;color:#172b40;border-color:#b8c6d4!important;padding:10px!important;margin:8px 0!important;}.tp-dashboard #tp-vendor-maps p {margin:4px 0;font-size:13px;}
+          .tp-dashboard .tp-compact-fold {background:#fff;color:#172b40;border:1px solid #b8c6d4;border-radius:8px;padding:10px 12px;margin:8px 0;}
+          .tp-dashboard .tp-compact-fold > summary {cursor:pointer;font-size:15px;font-weight:700;line-height:1.5;}
+          .tp-dashboard .tp-compact-fold[open] > summary {margin-bottom:10px;}
+          .tp-dashboard .tp-fold-status {font-size:13px;font-weight:600;color:#394b5e;margin-left:8px;overflow-wrap:anywhere;}
+          .tp-dashboard .tp-compact-fold > :last-child {margin-bottom:0;}
+          .tp-dashboard .tp-compact-fold [role=status]:empty {display:none;}
+          @media(max-width:680px){.tp-dashboard .tp-hero{padding:12px 14px}.tp-dashboard .ers-panel,.tp-dashboard .sq-panel,.tp-dashboard .card{padding:11px}.tp-dashboard .ers-sticky strong{font-size:14px;}}
+          CSS
+          cat > site/assets/workspace-compact.js <<'JS'
+          (function(root){
+          'use strict';
+          const e=id=>document.getElementById(id),ers=!!e('ers-vcr'),vcr=e(ers?'ers-vcr':'unit-vcr');
+          if(!vcr)return;
+          function fold(nodes,label,open=false){
+           nodes=nodes.filter(Boolean);if(!nodes.length)return null;
+           const d=document.createElement('details');d.className='tp-compact-fold';d.open=open;
+           const s=document.createElement('summary');s.textContent=label;d.append(s);nodes[0].before(d);nodes.forEach(n=>d.append(n));return d;
+          }
+          const saved=e('tp-saved-moves');
+          if(saved&&saved.children.length){const h=saved.querySelector('h2');if(h)h.hidden=true;const d=fold([...saved.children].filter(n=>n!==h),'Saved moves');if(d){const status=e('tp-save-status');const badge=document.createElement('span');badge.className='tp-fold-status';d.querySelector('summary').append(badge);if(status)new MutationObserver(()=>{badge.textContent=status.textContent;}).observe(status,{childList:true,subtree:true,characterData:true});}}
+          // Keep move number, ZIPs and location fields visible; fold only the actual VCR controls.
+          const kind=e('tp-unit-kind'),native=e(ers?'ers-vcr-root':'specialty-unit-root');
+          let vfold=null;
+          if(kind&&native){const label=kind.closest('label')||kind;const nodes=[];let n=label;while(n){nodes.push(n);if(n===native)break;n=n.nextElementSibling;}if(nodes.includes(native))vfold=fold(nodes,'Unit verification / equipment',true);}
+          if(vfold){
+           const badge=document.createElement('span');badge.className='tp-fold-status';vfold.querySelector('summary').append(badge);
+           let completed=false;
+           root.addEventListener(ers?'tp-ers-unit':'tp-specialty-unit',ev=>{const x=ev.detail;if(!x?.valid){if(completed)vfold.open=true;completed=false;badge.textContent='';return;}badge.textContent=[x.unit||x.vehicleType,x.equipment,Number(x.tpg)>0?'Base TPG $'+Number(x.tpg).toFixed(0):''].filter(Boolean).join(' | ');if(!completed){completed=true;vfold.open=false;}});
+           for(const name of ['tp-ers-reset','tp-specialty-reset','tp-unit-kind-change'])root.addEventListener(name,()=>{completed=false;badge.textContent='';vfold.open=true;});
+          }
+          // Templates remain copyable while their long previews are collapsed.
+          for(const [id,label] of (ers?[['ers-vcr-note','VCR notes preview'],['ers-oop-note','Coverage / OOP notes preview']]:[['sq-client','Client email preview'],['sq-note','Internal quote notes preview']])){
+           const t=e(id);if(!t)continue;const wrapper=t.parentElement.tagName==='LABEL'?t.parentElement:t;fold([wrapper],label);
+          }
+          // Keep direct links useful even when a target is in a folded panel.
+          function reveal(target){if(!target)return;for(let n=target.parentElement;n;n=n.parentElement)if(n.tagName==='DETAILS')n.open=true;}
+          document.addEventListener('click',ev=>{const a=ev.target.closest('a[href^="#"]');if(a){const target=e(a.getAttribute('href').slice(1));reveal(target);if(target===vcr&&vfold)vfold.open=true;}});
+          document.addEventListener('focusin',ev=>reveal(ev.target));
+          })(window);
+          JS
+          python - <<'PY2'
+          from pathlib import Path
+          for name in ('ers.html','specialty.html','index.html'):
+              p=Path('site')/name
+              s=p.read_text()
+              tag='<link rel="stylesheet" href="assets/workspace-compact.css?v=1">'
+              if name!='index.html': tag+='<script defer src="assets/workspace-compact.js?v=1"></script>'
+              if tag not in s:
+                  assert s.count('</head>')==1,name
+                  s=s.replace('</head>',tag+'</head>',1)
+              p.write_text(s)
+          PY2
+          node --check site/assets/workspace-compact.js
+          git diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- site/assets/workspace-compact.css site/assets/workspace-compact.js site/ers.html site/specialty.html site/index.html
+          if ! git diff --cached --quiet; then
+            git commit -m 'Improve workspace readability and reduce visual clutter'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
