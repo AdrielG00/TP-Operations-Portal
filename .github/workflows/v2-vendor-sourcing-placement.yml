@@ -1,0 +1,75 @@
+name: Move Google Maps to Vendor Sourcing
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Move existing panel without changing pricing or search logic
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('site/assets/vendor-sourcing.js')
+          s=p.read_text()
+          old="e(ids[1]).closest('label').parentElement.append(box);"
+          new="const vendorArea=ers?e('ers-vendors'):e('sq-p-name')?.closest('.sq-panel')?.parentElement;\nif(!vendorArea)throw Error('Vendor area not found');\nvendorArea.before(box);"
+          if new not in s:
+              assert s.count(old)==1, 'Unexpected vendor sourcing baseline'
+              s=s.replace(old,new,1)
+          assert s.count(new)==1 and old not in s
+          p.write_text(s)
+          for page,anchor in [('ers.html','id="ers-vendors"'),('specialty.html','id="sq-p-name"')]:
+              p=Path('site')/page
+              s=p.read_text()
+              assert s.count(anchor)==1, page
+              old='assets/vendor-sourcing.js?v=1'
+              new='assets/vendor-sourcing.js?v=2'
+              if new not in s:
+                  assert s.count(old)==1, page
+                  s=s.replace(old,new,1)
+              assert s.count(new)==1, page
+              p.write_text(s)
+          PY
+          node --check site/assets/vendor-sourcing.js
+          node - <<'JS'
+          const assert=require('node:assert/strict');
+          const m=require('./site/assets/vendor-sourcing.js');
+          assert.equal(m.category('hd','tow'),'heavy duty towing');
+          assert.equal(new URL(m.mapUrl('heavy duty towing','00501')).searchParams.get('query'),'heavy duty towing near 00501, USA');
+          JS
+          git diff --check
+      - name: Commit only layout changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- site/assets/vendor-sourcing.js site/ers.html site/specialty.html
+          if ! git diff --cached --quiet; then
+            git commit -m 'Move Google Maps buttons to vendor sourcing area'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
