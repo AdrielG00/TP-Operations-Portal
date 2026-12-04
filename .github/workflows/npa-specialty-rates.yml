@@ -1,0 +1,105 @@
+name: NPA Specialty Contract Rates
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/npa-specialty-rates.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: ${{ github.repository == 'AdrielG00/TP-Operations-Portal' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply and test NPA rate advisory
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/npa-patch.py <<'PYTHON'
+          from pathlib import Path
+          import re
+          h=Path('site/specialty.html'); j=Path('site/assets/specialty-quote.js'); n=Path('site/assets/npa-rates.js')
+          html=h.read_text(); js=j.read_text()
+          def replace(s,a,b):
+              if s.count(a)!=1: raise SystemExit('Unexpected baseline: '+a[:100])
+              return s.replace(a,b,1)
+          # Rate zones transcribed from the supplied Copart table, in integer cents.
+          # Five extra increments occur at zones 6,15,31,36,41.
+          md=[15469+3594*(max(0,z-2)+sum(z>=x for x in (6,15,31,36,41))) for z in range(1,101)]
+          hd=[19688+4063*(max(0,z-2)+sum(z>=x for x in (6,15,31,36,41))) for z in range(1,101)]
+          assert md[-1]==385651 and hd[-1]==438177
+          rates='''(function(root){
+          'use strict';
+          const tables={md:MD_TABLE,hd:HD_TABLE};
+          function classify(type,length,isBoat){
+           if(isBoat)return null;
+           if(type==='travel-trailer')return Number.isFinite(length)&&length>0?(length>=30?'hd':'md'):null;
+           if(['md','md-rv'].includes(type))return 'md';
+           if(['hd','hd-rv','diesel-pusher-rv','tractor','semi-trailer','semi-combination'].includes(type))return 'hd';
+           return null;
+          }
+          function rate(type,miles){if(!tables[type]||!Number.isFinite(miles)||miles<0||miles>500)return null;return tables[type][Math.max(1,Math.ceil(miles/5))-1]/100;}
+          function overage(cost,allowance){return Number.isFinite(cost)&&cost>0&&allowance!==null?Math.max(0,Math.round(cost*100)-Math.round(allowance*100))/100:0;}
+          root.TPNPA={classify,rate,overage};
+          })(typeof window==='undefined'?globalThis:window);
+          '''.replace('MD_TABLE',str(md)).replace('HD_TABLE',str(hd))
+          if 'id="sq-npa-client"' not in html:
+           html=replace(html,'<script defer src="assets/specialty-quote.js?v=portal-simple1"></script>','<script defer src="assets/npa-rates.js?v=1"></script><script defer src="assets/specialty-quote.js?v=npa1"></script>')
+           html=replace(html,'<form id="sq-form" autocomplete="off">','''<form id="sq-form" autocomplete="off"><div class="sq-panel"><label>Client rate schedule<select id="sq-npa-client"><option value="">Standard Specialty</option><option value="npa">NPA (Copart contracted rates)</option></select></label><div id="sq-npa-panel" hidden><p id="sq-npa-allowance" role="status"></p><p id="sq-npa-warning" role="status" aria-live="polite" style="color:#c62828;font-weight:700;white-space:pre-line"></p><p>Internal guidance only. Does not change TPG, profit, or quote availability.</p></div></div>''')
+           js=replace(js,' const ids=[',''' function renderNPA(context){
+            const active=val('sq-npa-client')==='npa';el('sq-npa-panel').hidden=!active;set('sq-npa-warning','');set('sq-npa-allowance','');if(!active)return;
+            const type=context?.vehicleType||val('sq-type');const rawLength=context?.length??val('sq-length');const length=rawLength===''?NaN:Number(rawLength);
+            const cls=root.TPNPA.classify(type,length,!!context?.isBoat||val('sq-manual-kind').startsWith('boat-'));
+            const miles=context?.miles??num('sq-miles');const allowance=root.TPNPA.rate(cls,miles);
+            if(allowance===null){set('sq-npa-allowance',type==='travel-trailer'&&!cls?'Enter trailer length to determine MD / HD.':!cls?'No confirmed MD / HD rate for this unit.':miles>500?'Mileage exceeds the published 500-mile schedule. Confirm contracted rate.':'Enter valid loaded miles.');return;}
+            set('sq-npa-allowance','NPA contracted rate ('+cls.toUpperCase()+'): '+money(allowance));
+            const warnings=[];for(const [label,id] of [['Vendor 1','sq-p-cost'],['Vendor 2','sq-b-cost']]){const over=root.TPNPA.overage(num(id),allowance);if(over>0)warnings.push(label+': Quote is higher than NPA contracted rate by '+money(over));}set('sq-npa-warning',warnings.join('\\n'));
+           }
+           const ids=[''')
+           js=replace(js," el('sq-guide').value=context", " renderNPA(context);\n el('sq-guide').value=context")
+           js=replace(js," const savedIds=['sq-miles'", " const savedIds=['sq-npa-client','sq-miles'")
+           h.write_text(html);j.write_text(js)
+          else:
+           assert 'function renderNPA(context)' in js and "savedIds=['sq-npa-client'" in js
+          n.write_text(rates)
+          PYTHON
+          python /tmp/npa-patch.py
+          node --check site/assets/specialty-quote.js
+          node --check site/assets/npa-rates.js
+          cat > /tmp/npa-test.js <<'TEST'
+          const assert=require('node:assert/strict');
+          require(process.cwd()+'/site/assets/npa-rates.js');
+          const p=global.TPNPA;
+          for(const [m,md,hd] of [[0,154.69,196.88],[10,154.69,196.88],[10.01,190.63,237.51],[25,262.51,318.77],[30,334.39,400.03],[75,693.79,806.33],[125,1053.19,1212.63],[150,1232.89,1415.78],[155,1304.77,1497.04],[180,1520.41,1740.82],[205,1736.05,1984.60],[250,2059.51,2350.27],[375,2958.01,3366.02],[500,3856.51,4381.77]]){assert.equal(p.rate('md',m),md);assert.equal(p.rate('hd',m),hd)}
+          assert.equal(p.rate('md',500.01),null);assert.equal(p.rate('hd',-1),null);assert.equal(p.rate('ld',50),null);assert.equal(p.classify('travel-trailer',29.99,false),'md');assert.equal(p.classify('travel-trailer',30,false),'hd');assert.equal(p.classify('travel-trailer',0,false),null);assert.equal(p.classify('hd',30,true),null);assert.equal(p.overage(400,400),0);assert.equal(p.overage(400.01,400),.01);console.log('NPA rate tests passed');
+          TEST
+          node /tmp/npa-test.js
+          git diff --check
+      - name: Commit validated files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- site/specialty.html site/assets/specialty-quote.js site/assets/npa-rates.js
+          if ! git diff --cached --quiet; then git commit -m 'Add NPA Specialty contract rate advisory'; git push origin HEAD:main; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
