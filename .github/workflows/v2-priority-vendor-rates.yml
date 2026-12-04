@@ -1,0 +1,79 @@
+ame: Specialty Priority Vendor Rates
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Add rates to existing vendor cards
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY_PATCH'
+          from pathlib import Path
+          import json
+          rates = {'Ron & Sons Towing': {'Wrecker': '$15/mi', 'Pullable trailer': '$10/mi', 'Hookup': '$150', 'Fuel surcharge': '5%', 'Credit card fee': '3%', 'Minimum charge': '$350'}, "Cody's Auto": {'Wrecker': '$5/mi', 'Pullable trailer': '$5/mi', 'Hookup': '$100', 'Fuel surcharge': '8%', 'Credit card fee': 'N/A', 'Minimum charge': '$150'}, 'Phillips Automotive': {'Wrecker': '$5/mi', 'Pullable trailer': '$4/mi', 'Hookup': '$125', 'Fuel surcharge': '5%', 'Credit card fee': '5%', 'Minimum charge': 'N/A'}, 'Reid Transport': {'Wrecker': 'LD $4/mi; MD/HD per quote', 'Pullable trailer': 'Bumper pull $3/mi; fifth wheel $3.50/mi', 'Hookup': 'LD $150; MD/HD per quote', 'Fuel surcharge': 'N/A', 'Credit card fee': 'N/A', 'Minimum charge': 'LD $350; trailers $450'}, 'Big Apple': {'Wrecker': '$8/mi', 'Pullable trailer': '$8/mi', 'Hookup': '$250', 'Fuel surcharge': 'N/A', 'Credit card fee': 'N/A', 'Minimum charge': 'N/A'}, 'Nash Towing': {'Wrecker': 'HD $8/mi; MD $6/mi; LD $4.50/mi', 'Pullable trailer': '$4.50/mi', 'Hookup': 'HD $200; MD $150; LD $75', 'Fuel surcharge': 'HD $1.50/mi; MD $1.25/mi; LD $1/mi', 'Credit card fee': '5%', 'Minimum charge': 'N/A'}, 'Noll Brothers': {'Wrecker': '$12/mi', 'Pullable trailer': '$10/mi', 'Hookup': 'Wrecker $450; trailers $350', 'Fuel surcharge': 'N/A', 'Credit card fee': '4%', 'Minimum charge': 'N/A'}, 'Miller Towing': {'Wrecker': 'HD $6/mi; MD $5/mi', 'Pullable trailer': '$5/mi (includes MD)', 'Hookup': 'HD $275; MD $250', 'Fuel surcharge': '5%', 'Credit card fee': '3.85%', 'Minimum charge': 'HD $350; MD $275'}, "Smith's Towing LLC": {'Wrecker': '$7.50/mi', 'Pullable trailer': '$6/mi', 'Hookup': 'Wrecker $175; trailer $100', 'Fuel surcharge': '5%', 'Credit card fee': '3%', 'Minimum charge': '$125', 'Special conditions': 'Dollies: 44,000; minimum $500 (confirm details)'}}
+          p=Path('site/assets/priority-vendors.json')
+          rows=json.loads(p.read_text())
+          assert isinstance(rows,list) and set(rates).issubset({r['name'] for r in rows}), 'Expected priority vendor names not found'
+          for r in rows:
+              if r['name'] in rates: r['rates']=rates[r['name']]
+          p.write_text(json.dumps(rows,indent=2,ensure_ascii=True)+'\n')
+          p=Path('site/assets/priority-vendors.js');s=p.read_text()
+          old="if(b.contact||b.phone)line('div',[b.contact,b.phone].filter(Boolean).join(' | '),row);parent.append(row);"
+          new="""if(b.contact||b.phone)line('div',[b.contact,b.phone].filter(Boolean).join(' | '),row);if(b.rates&&Object.keys(b.rates).length){const rates=document.createElement('div');rates.className='tp-priority-rates';line('strong','Priority vendor rates',rates);for(const [label,value] of Object.entries(b.rates)){line('div',label+': '+value,rates);}line('div','Confirm mileage basis, fees and all-in price before dispatch.',rates);row.append(rates);}parent.append(row);"""
+          if new not in s:
+              assert s.count(old)==1,'Unexpected vendor card code';s=s.replace(old,new,1)
+          s=s.replace('priority-vendors.json?v=1','priority-vendors.json?v=2')
+          p.write_text(s)
+          p=Path('site/assets/priority-vendors.css');s=p.read_text();css='\n#tp-priority-vendors .tp-priority-rates{margin-top:6px;padding:8px 10px;background:#f0f5fa;border:1px solid #b7c9da;border-radius:6px;color:#172b40;line-height:1.5}\n'
+          if css.strip() not in s:p.write_text(s+css)
+          p=Path('site/specialty.html');s=p.read_text()
+          for ext in ['js','css']:
+              old='assets/priority-vendors.'+ext+'?v=1';new='assets/priority-vendors.'+ext+'?v=2'
+              assert old in s or new in s
+              s=s.replace(old,new)
+          p.write_text(s)
+          PY_PATCH
+          node --check site/assets/priority-vendors.js
+          node - <<'JS_TEST'
+          const a=require('node:assert/strict'),rows=require('./site/assets/priority-vendors.json');
+          a.equal(rows.filter(x=>x.name==='Big Apple').length,2);
+          a.ok(rows.filter(x=>x.name==='Big Apple').every(x=>x.rates.Wrecker==='$8/mi'&&x.rates.Hookup==='$250'));
+          a.equal(rows.find(x=>x.name==='Nash Towing').rates['Fuel surcharge'],'HD $1.50/mi; MD $1.25/mi; LD $1/mi');
+          a.equal(rows.find(x=>x.name==="Smith's Towing LLC").rates['Minimum charge'],'$125');
+          JS_TEST
+          git diff --check
+      - name: Commit validated Specialty update
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- site/specialty.html site/assets/priority-vendors.json site/assets/priority-vendors.js site/assets/priority-vendors.css
+          if ! git diff --cached --quiet; then
+            git commit -m 'Display Specialty priority vendor rates'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
