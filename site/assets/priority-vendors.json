@@ -1,12 +1,142 @@
 [
-  {"name":"Ron & Sons Towing","zip":"07847","contact":"Rob Long","equipment":"Wrecker / pullable trailer"},
-  {"name":"Cody's Auto","zip":"22601","contact":"Haydee","equipment":"Wrecker / pullable trailer"},
-  {"name":"Phillips Automotive","zip":"39073","equipment":"Wrecker / pullable trailer"},
-  {"name":"Reid Transport","zip":"75835","contact":"Jonathan","equipment":"LD / MD / HD quote-based as applicable; pullable trailer"},
-  {"name":"Big Apple","zip":"73034","contact":"Robert","equipment":"Wrecker / pullable trailer"},
-  {"name":"Big Apple","zip":"07013","contact":"Robert","equipment":"Wrecker / pullable trailer"},
-  {"name":"Nash Towing","zip":"65233","contact":"Nash","equipment":"LD / MD / HD wrecker; pullable trailer"},
-  {"name":"Noll Brothers","zip":"08830","equipment":"Wrecker / pullable trailer"},
-  {"name":"Miller Towing","zip":"76086","contact":"Tandy","equipment":"MD / HD wrecker; pullable trailer"},
-  {"name":"Smith's Towing LLC","zip":"40342","contact":"Doug Smith","phone":"502-839-8538 / 859-608-6007","equipment":"Wrecker / pullable trailer"}
+  {
+    "name": "Ron & Sons Towing",
+    "zip": "07847",
+    "contact": "Rob Long",
+    "equipment": "Wrecker / pullable trailer",
+    "rates": {
+      "Wrecker": "$15/mi",
+      "Pullable trailer": "$10/mi",
+      "Hookup": "$150",
+      "Fuel surcharge": "5%",
+      "Credit card fee": "3%",
+      "Minimum charge": "$350"
+    }
+  },
+  {
+    "name": "Cody's Auto",
+    "zip": "22601",
+    "contact": "Haydee",
+    "equipment": "Wrecker / pullable trailer",
+    "rates": {
+      "Wrecker": "$5/mi",
+      "Pullable trailer": "$5/mi",
+      "Hookup": "$100",
+      "Fuel surcharge": "8%",
+      "Credit card fee": "N/A",
+      "Minimum charge": "$150"
+    }
+  },
+  {
+    "name": "Phillips Automotive",
+    "zip": "39073",
+    "equipment": "Wrecker / pullable trailer",
+    "rates": {
+      "Wrecker": "$5/mi",
+      "Pullable trailer": "$4/mi",
+      "Hookup": "$125",
+      "Fuel surcharge": "5%",
+      "Credit card fee": "5%",
+      "Minimum charge": "N/A"
+    }
+  },
+  {
+    "name": "Reid Transport",
+    "zip": "75835",
+    "contact": "Jonathan",
+    "equipment": "LD / MD / HD quote-based as applicable; pullable trailer",
+    "rates": {
+      "Wrecker": "LD $4/mi; MD/HD per quote",
+      "Pullable trailer": "Bumper pull $3/mi; fifth wheel $3.50/mi",
+      "Hookup": "LD $150; MD/HD per quote",
+      "Fuel surcharge": "N/A",
+      "Credit card fee": "N/A",
+      "Minimum charge": "LD $350; trailers $450"
+    }
+  },
+  {
+    "name": "Big Apple",
+    "zip": "73034",
+    "contact": "Robert",
+    "equipment": "Wrecker / pullable trailer",
+    "rates": {
+      "Wrecker": "$8/mi",
+      "Pullable trailer": "$8/mi",
+      "Hookup": "$250",
+      "Fuel surcharge": "N/A",
+      "Credit card fee": "N/A",
+      "Minimum charge": "N/A"
+    }
+  },
+  {
+    "name": "Big Apple",
+    "zip": "07013",
+    "contact": "Robert",
+    "equipment": "Wrecker / pullable trailer",
+    "rates": {
+      "Wrecker": "$8/mi",
+      "Pullable trailer": "$8/mi",
+      "Hookup": "$250",
+      "Fuel surcharge": "N/A",
+      "Credit card fee": "N/A",
+      "Minimum charge": "N/A"
+    }
+  },
+  {
+    "name": "Nash Towing",
+    "zip": "65233",
+    "contact": "Nash",
+    "equipment": "LD / MD / HD wrecker; pullable trailer",
+    "rates": {
+      "Wrecker": "HD $8/mi; MD $6/mi; LD $4.50/mi",
+      "Pullable trailer": "$4.50/mi",
+      "Hookup": "HD $200; MD $150; LD $75",
+      "Fuel surcharge": "HD $1.50/mi; MD $1.25/mi; LD $1/mi",
+      "Credit card fee": "5%",
+      "Minimum charge": "N/A"
+    }
+  },
+  {
+    "name": "Noll Brothers",
+    "zip": "08830",
+    "equipment": "Wrecker / pullable trailer",
+    "rates": {
+      "Wrecker": "$12/mi",
+      "Pullable trailer": "$10/mi",
+      "Hookup": "Wrecker $450; trailers $350",
+      "Fuel surcharge": "N/A",
+      "Credit card fee": "4%",
+      "Minimum charge": "N/A"
+    }
+  },
+  {
+    "name": "Miller Towing",
+    "zip": "76086",
+    "contact": "Tandy",
+    "equipment": "MD / HD wrecker; pullable trailer",
+    "rates": {
+      "Wrecker": "HD $6/mi; MD $5/mi",
+      "Pullable trailer": "$5/mi (includes MD)",
+      "Hookup": "HD $275; MD $250",
+      "Fuel surcharge": "5%",
+      "Credit card fee": "3.85%",
+      "Minimum charge": "HD $350; MD $275"
+    }
+  },
+  {
+    "name": "Smith's Towing LLC",
+    "zip": "40342",
+    "contact": "Doug Smith",
+    "phone": "502-839-8538 / 859-608-6007",
+    "equipment": "Wrecker / pullable trailer",
+    "rates": {
+      "Wrecker": "$7.50/mi",
+      "Pullable trailer": "$6/mi",
+      "Hookup": "Wrecker $175; trailer $100",
+      "Fuel surcharge": "5%",
+      "Credit card fee": "3%",
+      "Minimum charge": "$125",
+      "Special conditions": "Dollies: 44,000; minimum $500 (confirm details)"
+    }
+  }
 ]

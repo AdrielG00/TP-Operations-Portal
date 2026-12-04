@@ -5,3 +5,5 @@
 #tp-priority-vendors .tp-priority-row strong{font-size:15px;font-weight:750}
 #tp-priority-vendors summary{cursor:pointer;font-weight:700;color:#173b60}
 #tp-priority-vendors p{font-size:13px;color:#34465a;margin:6px 0 0}
+
+#tp-priority-vendors .tp-priority-rates{margin-top:6px;padding:8px 10px;background:#f0f5fa;border:1px solid #b7c9da;border-radius:6px;color:#172b40;line-height:1.5}
