@@ -115,6 +115,9 @@ function quoteChanged(event){const id=event.target.id;if(!verified&&(ids.include
  if(boatMode&&(['sq-b-name','sq-b-cost','sq-boat-backup-plan','sq-equipment','sq-guide-pickup','sq-guide-dropoff'].includes(id)))el('sq-qualified').checked=false;
  render();}}
 el('sq-form').addEventListener('input',quoteChanged);el('sq-form').addEventListener('change',quoteChanged);
+// TP intake location listeners: controls now live above the form but remain associated with it.
+for(const id of ['sq-guide-pickup','sq-guide-dropoff','sq-guide-pickup-zip','sq-guide-dropoff-zip']){for(const event of ['input','change'])el(id).addEventListener(event,()=>{el('sq-copy-status').textContent='';if(id.endsWith('-zip')){el('sq-lead').checked=false;el('sq-fallback-check').checked=false;if(boatMode){el('sq-boat-primary-ok').checked=false;el('sq-qualified').checked=false;}}else quoteChanged({target:el(id)});render();});}
+
 el('sq-manual-open').addEventListener('click',()=>{manualMode=true;manualLocked=true;mode();render();});
 el('sq-manual-close').addEventListener('click',()=>{manualMode=true;manualLocked=false;el('sq-lead').checked=false;if(lastVCR?.valid||lastVCR?.pricingReady)window.dispatchEvent(new CustomEvent('tp-specialty-unit',{detail:lastVCR}));else{mode();render();document.getElementById('unit-vcr').scrollIntoView();}});
  const savedIds=['sq-npa-client','sq-miles','sq-type','sq-service','sq-hitch','sq-length','sq-special','sq-labor','sq-manual-unit','sq-manual-kind','sq-travel-source','sq-guide-pickup','sq-guide-dropoff','sq-p-name','sq-p-equipment','sq-p-cost','sq-boat-primary-plan','sq-b-name','sq-b-equipment','sq-b-cost','sq-boat-backup-plan','sq-reason','sq-po','sq-equipment','sq-method'];
