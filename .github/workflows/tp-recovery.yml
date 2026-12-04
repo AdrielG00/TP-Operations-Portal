@@ -1,0 +1,126 @@
+name: TP Portal Recovery and Cleanup
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Install remaining feature and archive historical workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f site/assets/npa-rates.js
+          test -f site/assets/zip-locations.js
+          python - <<'PY'
+          from pathlib import Path
+          import base64,re,subprocess
+          workflows=Path('.github/workflows')
+          archive=Path('.github/workflow-archive')
+          old=workflows/'v2-google-vendor-sourcing.yml'
+          source=old if old.exists() else archive/old.name
+          s=source.read_text()
+          m=re.search(r"base64 -d > site/assets/vendor-sourcing\.js <<'SOURCE'\n(.*?)\n\s*SOURCE\s*\n",s,re.S)
+          assert m, 'Cannot locate original vendor sourcing payload'
+          payload=base64.b64decode(''.join(m.group(1).split()),validate=True)
+          asset=Path('site/assets/vendor-sourcing.js')
+          if asset.exists():
+              assert asset.read_bytes()==payload, 'Existing vendor sourcing differs; review before overwriting'
+          else:
+              asset.write_bytes(payload)
+          tag='<script defer src="assets/vendor-sourcing.js?v=1"></script>'
+          for page,ids in [('ers.html',['ers-pickup','ers-dropoff']),('specialty.html',['sq-guide-pickup','sq-guide-dropoff'])]:
+              p=Path('site')/page
+              h=p.read_text()
+              for i in ids:
+                  assert h.count('id="'+i+'"')==1 and h.count('id="'+i+'-zip"')==1, i
+              assert 'assets/zip-locations.js' in h
+              if 'assets/vendor-sourcing.js' not in h:
+                  assert h.count('</head>')==1
+                  h=h.replace('</head>',tag+'</head>',1)
+              assert h.count('assets/vendor-sourcing.js')==1
+              p.write_text(h)
+          PY
+          for f in npa-rates zip-locations vendor-sourcing ers-workspace specialty-quote specialty-disclaimer; do node --check "site/assets/$f.js"; done
+          node - <<'JS'
+          const a=require('node:assert/strict'),m=require('./site/assets/vendor-sourcing.js');
+          a.equal(m.category('hd','tow'),'heavy duty towing');
+          a.equal(m.category('md','tow'),'medium duty towing');
+          a.equal(m.category('travel-trailer','tow'),'RV trailer towing and transport');
+          a.equal(m.category('hd','tire'),'mobile truck tire service');
+          a.equal(m.category('ld','tow',true),'boat transport service');
+          a.equal(new URL(m.mapUrl('heavy duty towing','00501')).searchParams.get('query'),'heavy duty towing near 00501, USA');
+          JS
+          mkdir -p .github/workflow-archive
+          # Preserve all previous scripts, including the original portal builder.
+          # Leave this manual-only recovery workflow and the new deploy-only workflow.
+          for f in .github/workflows/*.yml .github/workflows/*.yaml; do
+            [ -f "$f" ] || continue
+            case "$(basename "$f")" in
+              tp-recovery.yml|tp-publish.yml) continue ;;
+            esac
+            test ! -e ".github/workflow-archive/$(basename "$f")"
+            git mv "$f" .github/workflow-archive/
+          done
+          cat > .github/workflows/tp-publish.yml <<'PUBLISH'
+          name: Publish Current TP Portal
+          on:
+            workflow_dispatch:
+          permissions:
+            contents: read
+            pages: write
+            id-token: write
+          concurrency:
+            group: tp-operations-portal-refs/heads/main
+            cancel-in-progress: false
+          jobs:
+            publish:
+              if: github.ref == 'refs/heads/main'
+              runs-on: ubuntu-24.04
+              environment:
+                name: github-pages
+                url: ${{ steps.deployment.outputs.page_url }}
+              steps:
+                - uses: actions/checkout@v4
+                  with:
+                    ref: main
+                - run: test -f site/index.html
+                - uses: actions/configure-pages@v5
+                - uses: actions/upload-pages-artifact@v3
+                  with:
+                    path: site
+                - uses: actions/deploy-pages@v4
+                  id: deployment
+          PUBLISH
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- site/ers.html site/specialty.html site/assets/vendor-sourcing.js .github/workflows/tp-publish.yml
+          git diff --cached --check
+          if ! git diff --cached --quiet; then
+            git commit -m 'Install vendor sourcing and archive historical portal workflows'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: recover
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
