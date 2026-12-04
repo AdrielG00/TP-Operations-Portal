@@ -1,0 +1,128 @@
+name: V2 Google Maps Vendor Sourcing
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/v2-google-vendor-sourcing.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: ${{ github.repository == 'AdrielG00/TP-Operations-Portal' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install vendor sourcing and validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f site/assets/zip-locations.js || { echo 'Install Update 2 ZIP integration first'; exit 1; }
+          base64 -d > site/assets/vendor-sourcing.js <<'SOURCE'
+          KGZ1bmN0aW9uKHJvb3QpewondXNlIHN0cmljdCc7CmZ1bmN0aW9uIGNhdGVnb3J5KHR5cGUsc2VydmljZSxib2F0KXsKIGlmKHNl
+          cnZpY2U9PT0nanVtcCcpcmV0dXJuICdjb21tZXJjaWFsIHJvYWRzaWRlIGp1bXAgc3RhcnQgc2VydmljZSc7CiBpZihzZXJ2aWNl
+          PT09J3RpcmUnKXJldHVybiAnbW9iaWxlIHRydWNrIHRpcmUgc2VydmljZSc7CiBpZihzZXJ2aWNlPT09J3dpbmNoJylyZXR1cm4g
+          J3Rvd2luZyBhbmQgcmVjb3Zlcnkgc2VydmljZSc7CiBpZihib2F0fHxTdHJpbmcodHlwZSkuc3RhcnRzV2l0aCgnYm9hdCcpKXJl
+          dHVybiAnYm9hdCB0cmFuc3BvcnQgc2VydmljZSc7CiBpZihbJ2hkJywnaGQtcnYnLCdkaWVzZWwtcHVzaGVyLXJ2JywndHJhY3Rv
+          cicsJ3NlbWktdHJhaWxlcicsJ3NlbWktY29tYmluYXRpb24nLCd0cnVjay1vci10cmFpbGVyLW9ubHknXS5pbmNsdWRlcyh0eXBl
+          KSlyZXR1cm4gJ2hlYXZ5IGR1dHkgdG93aW5nJzsKIGlmKHR5cGU9PT0ndHJhdmVsLXRyYWlsZXInKXJldHVybiAnUlYgdHJhaWxl
+          ciB0b3dpbmcgYW5kIHRyYW5zcG9ydCc7CiBpZihbJ21kJywnbWQtcnYnXS5pbmNsdWRlcyh0eXBlKSlyZXR1cm4gJ21lZGl1bSBk
+          dXR5IHRvd2luZyc7CiBpZih0eXBlPT09J2xkJylyZXR1cm4gJ2xpZ2h0IGR1dHkgdG93aW5nJzsKIHJldHVybiAndG93aW5nIHNl
+          cnZpY2UnOwp9CmZ1bmN0aW9uIG1hcFVybCh0ZXJtLGxvY2F0aW9uKXtyZXR1cm4gJ2h0dHBzOi8vd3d3Lmdvb2dsZS5jb20vbWFw
+          cy9zZWFyY2gvP2FwaT0xJnF1ZXJ5PScrZW5jb2RlVVJJQ29tcG9uZW50KHRlcm0rJyBuZWFyICcrbG9jYXRpb24rJywgVVNBJyk7
+          fQppZih0eXBlb2YgbW9kdWxlIT09J3VuZGVmaW5lZCcmJm1vZHVsZS5leHBvcnRzKW1vZHVsZS5leHBvcnRzPXtjYXRlZ29yeSxt
+          YXBVcmx9OwppZih0eXBlb2YgZG9jdW1lbnQ9PT0ndW5kZWZpbmVkJylyZXR1cm47CmNvbnN0IGU9aWQ9PmRvY3VtZW50LmdldEVs
+          ZW1lbnRCeUlkKGlkKSxlcnM9ISFlKCdlcnMtcGlja3VwJyksaWRzPWVycz9bJ2Vycy1waWNrdXAnLCdlcnMtZHJvcG9mZiddOlsn
+          c3EtZ3VpZGUtcGlja3VwJywnc3EtZ3VpZGUtZHJvcG9mZiddOwppZighZShpZHNbMF0pfHwhZShpZHNbMV0pKXJldHVybjsKY29u
+          c3QgdmFsdWU9aWQ9PmUoaWQpPy52YWx1ZT8udHJpbSgpfHwnJzsKbGV0IHVuaXQ9bnVsbDsKY29uc3QgYm94PWRvY3VtZW50LmNy
+          ZWF0ZUVsZW1lbnQoJ2RpdicpO2JveC5pZD0ndHAtdmVuZG9yLW1hcHMnO2JveC5zdHlsZS5jc3NUZXh0PSdncmlkLWNvbHVtbjox
+          Ly0xO21hcmdpbjoxMnB4IDA7cGFkZGluZzoxMnB4O2JvcmRlcjoxcHggc29saWQgY3VycmVudENvbG9yO2JvcmRlci1yYWRpdXM6
+          OHB4JzsKYm94LmlubmVySFRNTD0nPHN0cm9uZz5Hb29nbGUgTWFwcyB2ZW5kb3Igc291cmNpbmc8L3N0cm9uZz48cD5TZWFyY2gg
+          bmVhciBwaWNrdXAgYW5kIGRlbGl2ZXJ5LiBDb25maXJtIHZlbmRvciBlcXVpcG1lbnQsIGF2YWlsYWJpbGl0eSBhbmQgcmF0ZXMg
+          ZGlyZWN0bHkuPC9wPjxsYWJlbD5TZWFyY2ggY2F0ZWdvcnk8c2VsZWN0IGlkPSJ0cC1tYXAtY2F0ZWdvcnkiPjxvcHRpb24gdmFs
+          dWU9ImF1dG8iPkF1dG9tYXRpYyAodW5pdCAvIHNlcnZpY2UpPC9vcHRpb24+PG9wdGlvbj50b3dpbmcgc2VydmljZTwvb3B0aW9u
+          PjxvcHRpb24+bGlnaHQgZHV0eSB0b3dpbmc8L29wdGlvbj48b3B0aW9uPm1lZGl1bSBkdXR5IHRvd2luZzwvb3B0aW9uPjxvcHRp
+          b24+aGVhdnkgZHV0eSB0b3dpbmc8L29wdGlvbj48b3B0aW9uPlJWIHRyYWlsZXIgdG93aW5nIGFuZCB0cmFuc3BvcnQ8L29wdGlv
+          bj48b3B0aW9uPmJvYXQgdHJhbnNwb3J0IHNlcnZpY2U8L29wdGlvbj48b3B0aW9uPm1vYmlsZSB0cnVjayB0aXJlIHNlcnZpY2U8
+          L29wdGlvbj48b3B0aW9uPmNvbW1lcmNpYWwgcm9hZHNpZGUganVtcCBzdGFydCBzZXJ2aWNlPC9vcHRpb24+PG9wdGlvbj50b3dp
+          bmcgYW5kIHJlY292ZXJ5IHNlcnZpY2U8L29wdGlvbj48L3NlbGVjdD48L2xhYmVsPjxkaXYgc3R5bGU9ImRpc3BsYXk6ZmxleDtm
+          bGV4LXdyYXA6d3JhcDtnYXA6OHB4O21hcmdpbi10b3A6MTBweCI+PGJ1dHRvbiB0eXBlPSJidXR0b24iIGlkPSJ0cC1tYXAtcGlj
+          a3VwIj5TZWFyY2ggcGlja3VwIHZlbmRvcnM8L2J1dHRvbj48YnV0dG9uIHR5cGU9ImJ1dHRvbiIgaWQ9InRwLW1hcC1kZWxpdmVy
+          eSI+U2VhcmNoIGRlbGl2ZXJ5IHZlbmRvcnM8L2J1dHRvbj48L2Rpdj48cCBpZD0idHAtbWFwLXN0YXR1cyIgcm9sZT0ic3RhdHVz
+          IiBhcmlhLWxpdmU9InBvbGl0ZSI+PC9wPic7CmUoaWRzWzFdKS5jbG9zZXN0KCdsYWJlbCcpLnBhcmVudEVsZW1lbnQuYXBwZW5k
+          KGJveCk7CmZ1bmN0aW9uIGxvYyhpZCl7Y29uc3Qgej12YWx1ZShpZCsnLXppcCcpO3JldHVybiAvXlxkezV9JC8udGVzdCh6KT96
+          Oihyb290LlRQWmlwPy5sb2NhdGlvbihpZCl8fHZhbHVlKGlkKSk7fQpmdW5jdGlvbiB0ZXJtKCl7Y29uc3QgY2hvaWNlPXZhbHVl
+          KCd0cC1tYXAtY2F0ZWdvcnknKTtpZihjaG9pY2UhPT0nYXV0bycpcmV0dXJuIGNob2ljZTsKIGlmKGVycyl7Y29uc3QgeD12YWx1
+          ZSgnZXJzLWlucHV0LXNvdXJjZScpPT09J2F1dG8nJiZ1bml0JiYodW5pdC52YWxpZHx8dW5pdC5wcmljaW5nUmVhZHkpP3VuaXQ6
+          bnVsbDtyZXR1cm4gY2F0ZWdvcnkoeD8udmVoaWNsZVR5cGV8fHZhbHVlKCdlcnMtbS10eXBlJykseD8uc2VydmljZVR5cGV8fHZh
+          bHVlKCdlcnMtbS1zZXJ2aWNlJykseD8uaXNCb2F0KTt9CiBjb25zdCB0eXBlPXZhbHVlKCdzcS10eXBlJyksc2VydmljZT12YWx1
+          ZSgnc3Etc2VydmljZScpLGtpbmQ9dmFsdWUoJ3NxLW1hbnVhbC1raW5kJyk7cmV0dXJuIGNhdGVnb3J5KHR5cGUsc2VydmljZSxr
+          aW5kLnN0YXJ0c1dpdGgoJ2JvYXQnKXx8dmFsdWUoJ3RwLXVuaXQta2luZCcpPT09J2JvYXQnKTt9CmNvbnN0IGJ1dHRvbnM9W2Uo
+          J3RwLW1hcC1waWNrdXAnKSxlKCd0cC1tYXAtZGVsaXZlcnknKV07CmZ1bmN0aW9uIHJlZnJlc2goKXtidXR0b25zLmZvckVhY2go
+          KGIsaSk9PntiLmRpc2FibGVkPSFsb2MoaWRzW2ldKTt9KTtjb25zdCB0PXRlcm0oKTtlKCd0cC1tYXAtc3RhdHVzJykudGV4dENv
+          bnRlbnQ9J1NlYXJjaDogJyt0KyhidXR0b25zLmV2ZXJ5KGI9PmIuZGlzYWJsZWQpPycg4oCUIGVudGVyIGEgWklQIG9yIGNpdHkv
+          c3RhdGUgdG8gZW5hYmxlIHNlYXJjaC4nOicnKTt9CmJ1dHRvbnMuZm9yRWFjaCgoYixpKT0+Yi5hZGRFdmVudExpc3RlbmVyKCdj
+          bGljaycsKCk9Pntjb25zdCBsb2NhdGlvbj1sb2MoaWRzW2ldKTtpZihsb2NhdGlvbilyb290Lm9wZW4obWFwVXJsKHRlcm0oKSxs
+          b2NhdGlvbiksJ19ibGFuaycsJ25vb3BlbmVyLG5vcmVmZXJyZXInKTt9KSk7CmZvcihjb25zdCBldmVudCBvZiBbJ2lucHV0Jywn
+          Y2hhbmdlJ10pZG9jdW1lbnQuYWRkRXZlbnRMaXN0ZW5lcihldmVudCxyZWZyZXNoKTsKcm9vdC5hZGRFdmVudExpc3RlbmVyKCd0
+          cC1lcnMtdW5pdCcsZXY9Pnt1bml0PWV2LmRldGFpbDtyZWZyZXNoKCk7fSk7cm9vdC5hZGRFdmVudExpc3RlbmVyKCd0cC1zcGVj
+          aWFsdHktdW5pdCcsKCk9PnF1ZXVlTWljcm90YXNrKHJlZnJlc2gpKTsKZm9yKGNvbnN0IGV2ZW50IG9mIFsndHAtZXJzLXJlc2V0
+          JywndHAtc3BlY2lhbHR5LXJlc2V0JywndHAtdW5pdC1raW5kLWNoYW5nZSddKXJvb3QuYWRkRXZlbnRMaXN0ZW5lcihldmVudCwo
+          KT0+e3VuaXQ9bnVsbDtlKCd0cC1tYXAtY2F0ZWdvcnknKS52YWx1ZT0nYXV0byc7cXVldWVNaWNyb3Rhc2socmVmcmVzaCk7fSk7
+          CmlmKHJvb3QuVFBTYXZlZFdvcmtzcGFjZSl7Y29uc3Qgdz1yb290LlRQU2F2ZWRXb3Jrc3BhY2UscmVzdG9yZT13LnJlc3RvcmU7
+          dy5yZXN0b3JlPWZ1bmN0aW9uKGRhdGEpe2NvbnN0IHJlc3VsdD1yZXN0b3JlLmNhbGwodyxkYXRhKTtlKCd0cC1tYXAtY2F0ZWdv
+          cnknKS52YWx1ZT0nYXV0byc7cmVmcmVzaCgpO3JldHVybiByZXN1bHQ7fTt9CnJlZnJlc2goKTsKfSkodHlwZW9mIHdpbmRvdz09
+          PSd1bmRlZmluZWQnP2dsb2JhbFRoaXM6d2luZG93KTsK
+          SOURCE
+          python - <<'PATCH'
+          from pathlib import Path
+          tag='<script defer src="assets/vendor-sourcing.js?v=1"></script>'
+          for page,ids in [('ers.html',['ers-pickup','ers-dropoff']),('specialty.html',['sq-guide-pickup','sq-guide-dropoff'])]:
+              p=Path('site')/page
+              s=p.read_text()
+              for id in ids:
+                  assert s.count('id="'+id+'"')==1 and s.count('id="'+id+'-zip"')==1, id
+              assert 'assets/zip-locations.js' in s, page
+              if tag not in s:
+                  assert s.count('</head>')==1
+                  s=s.replace('</head>',tag+'</head>',1)
+              assert s.count(tag)==1
+              p.write_text(s)
+          PATCH
+          node --check site/assets/vendor-sourcing.js
+          node - <<'TEST'
+          const a=require('assert/strict'),m=require('./site/assets/vendor-sourcing.js');
+          a.equal(m.category('hd','tow'),'heavy duty towing');
+          a.equal(m.category('md','tow'),'medium duty towing');
+          a.equal(m.category('travel-trailer','tow'),'RV trailer towing and transport');
+          a.equal(m.category('hd','tire'),'mobile truck tire service');
+          a.equal(m.category('ld','tow',true),'boat transport service');
+          a.equal(new URL(m.mapUrl('heavy duty towing','00501')).searchParams.get('query'),'heavy duty towing near 00501, USA');
+          TEST
+      - name: Commit validated files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- site/ers.html site/specialty.html site/assets/vendor-sourcing.js
+          if ! git diff --cached --quiet; then git commit -m 'V2 Google Maps vendor sourcing'; git push origin HEAD:main; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
