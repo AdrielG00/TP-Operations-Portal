@@ -1,4 +1,4 @@
-ame: Specialty Priority Vendor Rates
+name: Specialty Priority Vendor Rates
 on:
   workflow_dispatch:
 permissions:
