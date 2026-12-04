@@ -1,0 +1,92 @@
+name: Accident Response Quick Access
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Restore direct accident access
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          def insert(s, anchor, addition):
+              if addition in s: return s
+              assert s.count(anchor)==1, anchor
+              return s.replace(anchor,anchor+addition,1)
+          p=Path('site/assets/accident-response.js')
+          s=p.read_text()
+          anchor='draw();refresh();\n})(typeof window'
+          addition='''draw();refresh();
+          function openAccident(){
+            manual=true;
+            e('tp-accident-toggle').checked=true;
+            refresh();
+            host.scrollIntoView({block:'start'});
+          }
+          function checkAccidentHash(){if(location.hash==='#tp-accident')openAccident();}
+          document.addEventListener('click',ev=>{
+            const link=ev.target.closest('a[href="#tp-accident"]');
+            if(!link)return;
+            ev.preventDefault();
+            openAccident();
+          });
+          root.addEventListener('hashchange',checkAccidentHash);
+          if(location.hash==='#tp-accident')requestAnimationFrame(checkAccidentHash);
+          })(typeof window'''
+          if 'function openAccident()' not in s:
+              assert s.count(anchor)==1
+              s=s.replace(anchor,addition,1)
+          # Repair known mojibake in existing accident UI using ASCII equivalents.
+          for bad,good in [('Ã¢â‚¬â€','-'),('Ã¢â‚¬â€œ','-'),('Ãƒâ€”','x')]: s=s.replace(bad,good)
+          p.write_text(s)
+          p=Path('site/ers.html');s=p.read_text()
+          assert 'id="tp-accident-toggle"' in s and 'id="tp-accident"' in s
+          s=insert(s,'<button id="ers-reset" type="button">New Move</button>',' <a class="tp-accident-shortcut" href="#tp-accident">Accident Response</a>')
+          s=insert(s,'<div class="tp-group">Dispatch tools</div>','<a href="#tp-accident">Accident Response</a>')
+          s=s.replace('assets/accident-response.js?v=1','assets/accident-response.js?v=2').replace('assets/accident-response.css?v=1','assets/accident-response.css?v=2')
+          assert 'assets/accident-response.js?v=2' in s
+          p.write_text(s)
+          p=Path('site/index.html');s=p.read_text()
+          s=insert(s,'<div class="tp-group">Dispatch tools</div>','<a href="ers.html#tp-accident">Accident Response</a>')
+          s=insert(s,'<h2>Dispatch tools</h2><div class="tp-cards">','<a class="tp-card" href="ers.html#tp-accident"><strong>Accident Response</strong><p>Priority scene assessment, police coordination and recovery pricing.</p><span class="tp-open">Open response assistant</span></a>')
+          p.write_text(s)
+          p=Path('site/assets/accident-response.css');s=p.read_text()
+          css='''\n.tp-dashboard .tp-hero a.tp-accident-shortcut{display:inline-block;background:#b91c1c;color:#fff!important;text-decoration:none;font-weight:750;border:1px solid #fff;border-radius:8px;padding:10px 15px;margin:12px 0 0 8px;line-height:1.4}.tp-dashboard .tp-hero a.tp-accident-shortcut:hover{background:#991b1b}#tp-accident{scroll-margin-top:190px}\n'''
+          if css not in s:s+=css
+          p.write_text(s)
+          PY
+          node --check site/assets/accident-response.js
+          git diff --check
+      - name: Commit shortcut changes
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/ers.html site/index.html site/assets/accident-response.js site/assets/accident-response.css
+          if ! git diff --cached --quiet; then
+            git commit -m 'Restore direct accident response shortcuts'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
