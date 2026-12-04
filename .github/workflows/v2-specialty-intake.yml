@@ -1,0 +1,118 @@
+name: Specialty Intake Alignment
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Align Specialty intake
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('site/specialty.html')
+          s=p.read_text(encoding='utf-8')
+          if 'id="sq-intake"' not in s:
+              start=s.index('<div class="sq-grid"><label>Pickup ZIP (optional)<input id="sq-guide-pickup-zip"')
+              end=s.index('</div>',start)+len('</div>')
+              grid=s[start:end]
+              for id in ['sq-guide-pickup-zip','sq-guide-pickup','sq-guide-dropoff-zip','sq-guide-dropoff']:
+                  assert grid.count('id="'+id+'"')==1,id
+                  grid=grid.replace('id="'+id+'"','id="'+id+'" form="sq-form"',1)
+              s=s[:start]+s[end:]
+              anchor='<section id="tp-saved-moves" class="tp-section"></section>'
+              assert s.count(anchor)==1
+              intake='<section id="sq-intake" class="tp-section sq"><div class="sq-panel"><h2>Move information</h2><div id="sq-intake-number"></div>'+grid+'<p id="sq-intake-status" role="status" aria-live="polite"></p></div></section>'
+              s=s.replace(anchor,intake+anchor,1)
+              anchor='<h1>Specialty Workspace</h1>'
+              assert s.count(anchor)==1
+              s=s.replace(anchor,anchor+'<div id="sq-intake-actions" class="tp-intake-actions"><button id="sq-intake-new" type="button">New Move</button></div>',1)
+              anchor='<script defer src="assets/workspace-compact.js?v=1"></script>'
+              assert s.count(anchor)==1
+              s=s.replace(anchor,'<script defer src="assets/specialty-intake.js?v=1"></script>'+anchor,1)
+              s=s.replace('</head>','<link rel="stylesheet" href="assets/specialty-intake.css?v=1"></head>',1)
+              s=re.sub(r'assets/specialty-quote\.js\?v=[^"\s]+','assets/specialty-quote.js?v=intake1',s,count=1)
+          for id in ['sq-intake','sq-guide-pickup-zip','sq-guide-pickup','sq-guide-dropoff-zip','sq-guide-dropoff','sq-form','sq-guide-panel','sq-reset']:
+              assert s.count('id="'+id+'"')==1,id
+          assert s.index('id="sq-guide-pickup-zip"')<s.index('id="unit-vcr"')
+          p.write_text(s,encoding='utf-8')
+          p=Path('site/assets/specialty-quote.js');s=p.read_text(encoding='utf-8')
+          if '// TP intake location listeners' not in s:
+              anchor="el('sq-form').addEventListener('input',quoteChanged);el('sq-form').addEventListener('change',quoteChanged);"
+              assert s.count(anchor)==1
+              s=s.replace(anchor,anchor+"\n// TP intake location listeners: controls now live above the form but remain associated with it.\nfor(const id of ['sq-guide-pickup','sq-guide-dropoff','sq-guide-pickup-zip','sq-guide-dropoff-zip']){for(const event of ['input','change'])el(id).addEventListener(event,()=>{el('sq-copy-status').textContent='';if(id.endsWith('-zip')){el('sq-lead').checked=false;el('sq-fallback-check').checked=false;if(boatMode){el('sq-boat-primary-ok').checked=false;el('sq-qualified').checked=false;}}else quoteChanged({target:el(id)});render();});}\n",1)
+          p.write_text(s,encoding='utf-8')
+          PY
+          cat > site/assets/specialty-intake.js <<'JS'
+          (function(){
+          'use strict';
+          const e=id=>document.getElementById(id);
+          const number=e('tp-save-number'),write=e('tp-save-write'),status=e('tp-save-status');
+          const target=e('sq-intake-number'),actions=e('sq-intake-actions');
+          if(!number||!write||!status||!target||!actions)return;
+          const label=number.closest('label');
+          if(!label)return;
+          target.append(label);
+          write.textContent='Save Move';
+          actions.append(write);
+          e('sq-intake-new').addEventListener('click',()=>e('sq-reset').click());
+          const show=()=>{e('sq-intake-status').textContent=status.textContent;};
+          new MutationObserver(show).observe(status,{childList:true,subtree:true,characterData:true});
+          show();
+          window.addEventListener('tp-specialty-reset',()=>{
+            window.scrollTo({top:0,behavior:'auto'});
+          });
+          })();
+          JS
+          cat > site/assets/specialty-intake.css <<'CSS'
+          #sq-intake{margin:12px 0 18px;scroll-margin-top:90px}
+          #sq-intake .sq-panel{padding:14px 18px}
+          #sq-intake h2{margin:0 0 8px;color:#172b40;font-weight:750}
+          #sq-intake label{color:#172b40;font-weight:650}
+          #sq-intake-number{max-width:340px}
+          #sq-intake input{background:#fff;color:#172b40;border:1px solid #75869a}
+          #sq-intake small{color:#34465a;font-weight:550}
+          #sq-intake-status{color:#172b40;font-weight:600;margin:6px 0 0}
+          #sq-intake-status:empty{display:none}
+          .tp-intake-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+          .tp-dashboard .tp-hero .tp-intake-actions button{background:#fff;color:#173b60;border:1px solid #a8bacb;border-radius:7px;padding:9px 14px;font-weight:700;box-shadow:none}
+          .tp-dashboard .tp-hero .tp-intake-actions button:disabled{opacity:.65;cursor:not-allowed}
+          CSS
+          node --check site/assets/specialty-intake.js
+          node --check site/assets/specialty-quote.js
+          git diff --check
+      - name: Commit only Specialty intake changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- site/specialty.html site/assets/specialty-intake.js site/assets/specialty-intake.css site/assets/specialty-quote.js
+          if ! git diff --cached --quiet; then
+            git commit -m 'Expose Specialty move number ZIPs and save controls'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
