@@ -20,6 +20,15 @@
  root.TPSpecialty={calculate,note};
  if(typeof document==='undefined')return;
  const el=id=>document.getElementById(id), val=id=>el(id).value.trim(), num=id=>val(id)===''?NaN:Number(val(id));
+ function renderNPA(context){
+  const active=val('sq-npa-client')==='npa';el('sq-npa-panel').hidden=!active;set('sq-npa-warning','');set('sq-npa-allowance','');if(!active)return;
+  const type=context?.vehicleType||val('sq-type');const rawLength=context?.length??val('sq-length');const length=rawLength===''?NaN:Number(rawLength);
+  const cls=root.TPNPA.classify(type,length,!!context?.isBoat||val('sq-manual-kind').startsWith('boat-'));
+  const miles=context?.miles??num('sq-miles');const allowance=root.TPNPA.rate(cls,miles);
+  if(allowance===null){set('sq-npa-allowance',type==='travel-trailer'&&!cls?'Enter trailer length to determine MD / HD.':!cls?'No confirmed MD / HD rate for this unit.':miles>500?'Mileage exceeds the published 500-mile schedule. Confirm contracted rate.':'Enter valid loaded miles.');return;}
+  set('sq-npa-allowance','NPA contracted rate ('+cls.toUpperCase()+'): '+money(allowance));
+  const warnings=[];for(const [label,id] of [['Vendor 1','sq-p-cost'],['Vendor 2','sq-b-cost']]){const over=root.TPNPA.overage(num(id),allowance);if(over>0)warnings.push(label+': Quote is higher than NPA contracted rate by '+money(over));}set('sq-npa-warning',warnings.join('\n'));
+ }
  const ids=['sq-miles','sq-type','sq-service','sq-hitch','sq-length','sq-special','sq-labor','sq-manual-unit','sq-manual-kind','sq-manual-confirm'];
  let verified=null, unitSeen=false, manualMode=true, boatMode=false, manualLocked=false, lastVCR=null;
  const readVendor=k=>({name:val(k+'-name'),cost:num(k+'-cost'),equipment:val(k+'-equipment')});
@@ -33,6 +42,7 @@
  function render(){if(!verified&&manualMode){boatMode=val('sq-manual-kind').startsWith('boat-');mode();}el('sq-travel-policy').hidden=true;el('sq-fallback-check-row').hidden=true;current=null;root.TPSpecialty.current=null;el('sq-boat-over-row').hidden=true;internal='';client='';el('sq-copy-note').disabled=true;el('sq-copy-client').disabled=true;el('sq-note').value='';el('sq-client').value='';el('sq-results').hidden=true;el('sq-trailer').hidden=val('sq-type')!=='travel-trailer';const tpg=calculateTPG();set('sq-tpg',tpg>0?money(tpg):'—');
  const kind=val('sq-manual-kind'),m=num('sq-miles');
  const context=verified||(!manualMode?null:{manual:true,vehicleType:kind==='pullable'?'travel-trailer':val('sq-type'),serviceType:val('sq-service'),miles:m,tpg,unit:val('sq-manual-unit')||val('sq-type')||'unit',equipment:val('sq-equipment'),isBoat:kind.startsWith('boat-'),specializedBoat:kind==='boat-specialized',damageGate:kind==='pullable'?'no':'yes',towConfirmed:kind==='pullable'});
+ renderNPA(context);
  el('sq-guide').value=context&&tpg>0?`Hello I’m calling with Transit Pros - I have a move in your area you might be interested in. It’s a ${context.unit||context.vehicleType} going from ${val('sq-guide-pickup')||'[pickup]'} to ${val('sq-guide-dropoff')||'[drop off]'} - a total of ${context.miles} loaded miles. ${context.provisional?'The preliminary pricing estimate is':'I have a preapproved rate of'} ${money(context.tpg)}${context.provisional?' (equipment verification pending)':' from my client'} - wondering if you’d be interested in transporting this unit?\n\nIf yes:\nHow soon after approval would you be able to pick up the unit, and when would you be able to deliver?\n\nADDITIONAL DETAILS TO CONFIRM WITH VENDOR\nEquipment: ${context.equipment}${context.logistics?'\n'+context.logistics:context.description?'\n'+context.description:''}`:'';
  el('sq-copy-guide').disabled=!(context&&tpg>0&&Number.isFinite(context.miles)&&context.miles>=0);
  if(!context){set('sq-status','Choose manual entry or complete VCR.');return;}
@@ -107,7 +117,7 @@ function quoteChanged(event){const id=event.target.id;if(!verified&&(ids.include
 el('sq-form').addEventListener('input',quoteChanged);el('sq-form').addEventListener('change',quoteChanged);
 el('sq-manual-open').addEventListener('click',()=>{manualMode=true;manualLocked=true;mode();render();});
 el('sq-manual-close').addEventListener('click',()=>{manualMode=true;manualLocked=false;el('sq-lead').checked=false;if(lastVCR?.valid||lastVCR?.pricingReady)window.dispatchEvent(new CustomEvent('tp-specialty-unit',{detail:lastVCR}));else{mode();render();document.getElementById('unit-vcr').scrollIntoView();}});
- const savedIds=['sq-miles','sq-type','sq-service','sq-hitch','sq-length','sq-special','sq-labor','sq-manual-unit','sq-manual-kind','sq-travel-source','sq-guide-pickup','sq-guide-dropoff','sq-p-name','sq-p-equipment','sq-p-cost','sq-boat-primary-plan','sq-b-name','sq-b-equipment','sq-b-cost','sq-boat-backup-plan','sq-reason','sq-po','sq-equipment','sq-method'];
+ const savedIds=['sq-npa-client','sq-miles','sq-type','sq-service','sq-hitch','sq-length','sq-special','sq-labor','sq-manual-unit','sq-manual-kind','sq-travel-source','sq-guide-pickup','sq-guide-dropoff','sq-p-name','sq-p-equipment','sq-p-cost','sq-boat-primary-plan','sq-b-name','sq-b-equipment','sq-b-cost','sq-boat-backup-plan','sq-reason','sq-po','sq-equipment','sq-method'];
  root.TPSavedWorkspace={read:()=>({manual:!verified,fields:Object.fromEntries(savedIds.map(id=>[id,el(id).type==='checkbox'?el(id).checked:el(id).value]))}),prepare:()=>{verified=null;lastVCR=null;manualLocked=false;manualMode=true;},restore:data=>{if(data.manual){verified=null;manualMode=true;manualLocked=true;}else{manualMode=false;manualLocked=false;}for(const id of savedIds){const c=el(id),x=data.fields?.[id];if(c.type==='checkbox')c.checked=x===true;else c.value=typeof x==='string'?x:'';}if(verified){el('sq-miles').value=verified.miles;el('sq-type').value=verified.vehicleType;el('sq-service').value=verified.serviceType;el('sq-equipment').value=verified.equipment||'';}clearBoatConfirmations(false);el('sq-manual-confirm').checked=false;el('sq-fallback-check').checked=false;mode();render();}};
  importVCR();mode();render();
 })(typeof window==='undefined'?globalThis:window);
