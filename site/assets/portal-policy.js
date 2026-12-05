@@ -33,19 +33,24 @@ function materialRequirements(t){
  }
  return [...lines.values()];
 }
+const sceneNames={roadside:'Roadside',residence:'Residence',accident:'Accident Scene',storage:'Storage Lot',ditch:'Ditch'};
 function conditionLines(t){
  const out=[],add=(label,value)=>{if(value!==''&&value!=null&&value!==false)out.push(label+': '+value);};
  add('VIN',t.vin);add('Unit',t.unitDescription||(['md-rv','hd-rv','diesel-pusher-rv'].includes(t.vehicleType)?'Actual RV identity pending':[t.vinYear,t.vinMake,t.vinModel].filter(Boolean).join(' '))||'Pending');add('Vehicle Type',unitTypes[t.vehicleType]||t.vehicleType);add('Service',t.serviceType==='tow'?'Tow':t.serviceType==='split-tow'?'Split Tow':t.serviceType);if(['tow','split-tow'].includes(t.serviceType))add('Loaded Miles',t.miles);
- add('Scene',t.sceneType);add('Disablement', [t.components?.join(', '),t.disablementDescription||t.serviceDetails].filter(Boolean).join(' - '));for(const [k,v] of Object.entries(t.damageDetails||{}))add(k,v);
- for(const [k,label] of [['length','Length (ft)'],['height','Height (ft)'],['tractorLength','Tractor length (ft)'],['trailerLength','Trailer length (ft)'],['tractorHeight','Tractor height (ft)'],['trailerHeight','Trailer height (ft)'],['haulScope','Hauling scope'],['canRollInNeutral','Can roll in neutral / driveline disconnected'],['axlesRolling','Axles rolling'],['frontTireCondition','Front tire'],['rearTireCondition','Rear tire'],['spareTireAvailable','Spare available'],['steerAxleDamage','Steer axle damage'],['driveAxleDamage','Drive axle damage'],['tagAxleDamage','Tag axle damage'],['suspensionDamage','Suspension damage'],['brakesLocked','Brakes locked'],['tpFront','Front axle / tires'],['tpRear','Rear axle / tires'],['tractorFrontTire','Tractor front tire'],['tractorRearTire','Tractor rear tire'],['tractorFrontAxleRolling','Tractor front axle rolling'],['tractorRearAxleRolling','Tractor rear axle rolling'],['tractorWindFairing','Wind fairing'],['trailerFrontTire','Trailer front tire'],['trailerRearTire','Trailer rear tire'],['trailerAxlesRolling','Trailer axles rolling'],['trailerCanChainAxle','Chain axle possible'],['trailerLoaded','Trailer loaded']])add(label,t[k]);
+ add('Scene',sceneNames[t.sceneType]||t.sceneType);add('Disablement', [t.components?.join(', '),t.disablementDescription||t.serviceDetails].filter(Boolean).join(' – '));for(const [k,v] of Object.entries(t.damageDetails||{}))add(k,v);
+ add('Length',t.length?t.length+' ft':'');
+ add('Height',t.height?t.height+' ft':'');
+ const motorhome=['md-rv','hd-rv','diesel-pusher-rv'].includes(t.vehicleType);
+ add('Axles',motorhome?(t.tpAxlesConfirmed?t.numberOfAxles:'Unverified'):t.numberOfAxles);
+ add('Rolls in Neutral / Driveline Disconnected',t.canRollInNeutral);
+ for(const [k,label] of [['tractorLength','Tractor length (ft)'],['trailerLength','Trailer length (ft)'],['tractorHeight','Tractor height (ft)'],['trailerHeight','Trailer height (ft)'],['haulScope','Hauling scope'],['axlesRolling','Axles rolling'],['frontTireCondition','Front tire'],['rearTireCondition','Rear tire'],['spareTireAvailable','Spare available'],['steerAxleDamage','Steer axle damage'],['driveAxleDamage','Drive axle damage'],['tagAxleDamage','Tag axle damage'],['suspensionDamage','Suspension damage'],['brakesLocked','Brakes locked'],['tpFront','Front axle / tires'],['tpRear','Rear axle / tires'],['tractorFrontTire','Tractor front tire'],['tractorRearTire','Tractor rear tire'],['tractorFrontAxleRolling','Tractor front axle rolling'],['tractorRearAxleRolling','Tractor rear axle rolling'],['tractorWindFairing','Wind fairing'],['trailerFrontTire','Trailer front tire'],['trailerRearTire','Trailer rear tire'],['trailerAxlesRolling','Trailer axles rolling'],['trailerCanChainAxle','Chain axle possible'],['trailerLoaded','Trailer loaded']])add(label,t[k]);
  if(t.trailerLoaded==='Yes')add('Trailer weight',t.trailerWeight||'Unknown');
- if(['md-rv','hd-rv','diesel-pusher-rv'].includes(t.vehicleType)){add('Motorhome class',t.motorhomeClass);add('Slides in',t.motorhomeSlidesIn);add('Air suspension',t.airSuspension||'Unknown');add('Confirmed axle count',t.tpAxlesConfirmed?t.numberOfAxles:'Unknown - verification required');}
- if(t.vehicleType==='travel-trailer'){add('Hitch',t.hitchType);add('Axle count',t.numberOfAxles);add('Slides in',t.trailerSlidesIn);add('Has power',t.trailerHasPower);add('Jacks lowered',t.trailerJacksLowered);}
- if(t.airBrakes)add('Air brakes',t.airBrakes);
+ if(motorhome){add('Motorhome Class',t.motorhomeClass);add('Slides In',t.motorhomeSlidesIn);add('Air Suspension',t.airSuspension);}
+ if(t.vehicleType==='travel-trailer'){add('Hitch Type',t.hitchType);add('Slides In',t.trailerSlidesIn);add('Has power',t.trailerHasPower);add('Jacks lowered',t.trailerJacksLowered);}
+ if(t.airBrakes)add('Air Brakes',t.airBrakes);
    add('Keys on site',t.keysOnSite);add('Operable',t.operable);
    if(t.vinGVWRClass)add('GVWR class',t.vinGVWRClass);
    if(t.maxGVWR)add('Max GVWR',t.maxGVWR);
-   if(!['md-rv','hd-rv','diesel-pusher-rv','travel-trailer'].includes(t.vehicleType)&&t.numberOfAxles)add('Axle count',t.numberOfAxles);
  return [...new Set(out)];
 }
 function carrierDetails(t){

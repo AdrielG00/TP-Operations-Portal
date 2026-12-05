@@ -74,9 +74,10 @@ function render(){
  set('ers-limit',priced?money(unit.tpg+200):'—');
  const pickup=root.TPZip?.location('ers-pickup')||v('ers-pickup')||'[pickup]';
  const delivery=root.TPZip?.location('ers-dropoff')||v('ers-dropoff')||'[delivery]';
- const rateLine=unit.valid?`The job pays ${money(unit.tpg)}.`:`The estimated rate is ${money(unit.tpg)}.`;
+ const rateConfirmed=unit.valid&&!unit.provisional;
+ const rateLine=rateConfirmed?`The job pays ${money(unit.tpg)}.`:`The estimated rate is ${money(unit.tpg)}.`;
  set('ers-guide',priced&&unit.equipment?`Hello, this is Transit Pros. Wondering if you have ${unit.equipment} available? It’s a ${unit.unit} going from ${pickup} to ${delivery} — ${unit.miles} loaded miles. ${rateLine} How quick can you get out there?`:'Complete equipment and mileage in Intake & VCR to populate the script.');
- set('ers-guide-warning',priced&&!unit.valid?'Verification needed: '+(unit.missingVerification||unit.missing||[]).join(', '):'');
+ set('ers-guide-warning',priced&&!rateConfirmed?'Verification needed: '+(unit.missingVerification||unit.missing||[]).join(', '):'');
  const details=unit.carrierDetails||unit.logistics||'';
  set('ers-carrier-details',details?'Carrier details\n'+details:'');
  for(const r of rows){const cost=rowCost(r),status=r.node.querySelector('[data-field=indicator]');let label='';if(priced&&Number.isFinite(cost)&&cost>0){label=cost<=unit.tpg?`${money(unit.tpg-cost)} at / below TPG`:over(cost,unit.tpg)?`${money(cost-unit.tpg)} over TPG — external approval required`:`${money(cost-unit.tpg)} over TPG — within agent authority`;status.className=cost<=unit.tpg?'ers-ok':over(cost,unit.tpg)?'ers-block':'ers-warn';}status.textContent=label;const radio=r.node.querySelector('[data-field=select]');radio.disabled=!complete(r);if(!radio.disabled)selected=r.id;else if(selected===r.id)selected=null;radio.checked=selected===r.id;}
