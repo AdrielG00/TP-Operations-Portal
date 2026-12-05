@@ -8,19 +8,21 @@
 .tp-guided-actions p:not(:empty) { flex-basis: 100%; color: #8d221b; }
 .tp-guided-details { margin: 12px 0; }
 .tp-guided-details > summary { cursor: pointer; font-weight: 650; }
-.tp-guided-script textarea { min-height: 10em; }
 .ers-workspace #ers-confirmations label { display: block; margin: 8px 0; }
 .ers-workspace #ers-approval-row { display: block; margin: 12px 0; }
 #sq-form .tp-guided-stage > h2 { margin-top: 0; }
 #ers-vcr #ers-vcr-continue, #unit-vcr #ers-vcr-continue { display: none; }
 
-.tp-guided-calculator {
-  width: min(760px, calc(100% - 32px));
-  max-height: 85vh;
-  border: 1px solid #b8c6d4;
-  border-radius: 12px;
-  padding: 16px;
-}
-.tp-guided-calculator::backdrop { background: #172b4080; }
-.tp-guided-calculator #ers-confirmations,
-.tp-guided-calculator #ers-ready { display: none !important; }
+.tp-workspaces { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.tp-workspaces .tp-card { min-height: 130px; justify-content: center; gap: 10px; padding: 26px; }
+.tp-workspaces .tp-card strong { font-size: 24px; }
+.tp-portal .tp-sidebar [aria-current="page"] { color: #fff; background: #345475; box-shadow: inset 3px 0 #a1cee9; }
+.ers-workspace .ers-sticky { grid-template-columns: 2fr 1fr 1fr; }
+.tp-guided-script { border: 1px solid #d8e1e9; border-radius: 8px; padding: 12px; margin: 12px 0; }
+.tp-guided-script h3, .tp-npa p { margin: 0 0 6px; }
+.tp-carrier-details { white-space: pre-wrap; font: inherit; margin: 8px 0 0; }
+.tp-carrier-details:empty, .tp-guided-script [role="status"]:empty { display: none; }
+.tp-dispatch-reminders { margin: 16px 0 0; padding: 12px 16px; background: #edf5fb; border-left: 4px solid #345475; border-radius: 5px; }
+.tp-dispatch-reminders ul { margin: 0; padding-left: 22px; line-height: 1.6; }
+#sq-npa-warning { color: #b3261e; }
+.sq-metrics dd { margin: 4px 0 0; font-weight: 700; }

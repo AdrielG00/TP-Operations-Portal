@@ -16,23 +16,22 @@ function coverage({plan,service,miles,vehicle,cost,ars,manual,extra,specializedB
  const baseC=cents(base),feeC=Math.round(baseC*0.035),total=(baseC+feeC)/100;
  return {base:baseC/100,fee:feeC/100,total,additional:cents(additional)/100,client,target,profit:client===null?null:(cents(client)+baseC+cents(additional)-cents(cost))/100};
 }
-function compactVCR(u,valid){
- const out=[valid?'UNIT VERIFICATION':'VCR DRAFT — incomplete',`Unit: ${u.unit}`,`Service: ${u.serviceType||'Pending'}${non(u.serviceType)?'':` — ${u.miles} loaded miles`}`];
- const add=x=>{if(x&&!out.some(y=>y.toLowerCase()===x.toLowerCase()))out.push(x);};
- if(u.isBoat){for(const line of (u.logistics||'').split('\n'))if(line&&!/^Equipment requested:/i.test(line))add(line);if(!valid)add((u.missing||[]).join('; '));}
- else {if(u.vehicleType)add(`Vehicle class: ${u.vehicleType}`);if(u.description||u.serviceDetails)add(`Disablement: ${[...(u.damage||[]),u.description||u.serviceDetails].filter(Boolean).join(' — ')}`);if(u.length)add(`Length: ${u.length} ft`);if(u.hitch)add(`Hitch: ${u.hitch}`);for(const [key,value] of Object.entries(u.details||{}))if(value)add(`${key}: ${value}`);
- const seen=new Set();for(const raw of (u.notes||'').split('\n')){const line=raw.trim();if(!/^(?:VIN:|scene:|axles:|axle count:|confirmed axle count:|motorhome class:|manual class selected:|slides in:|can roll in neutral|air brakes:|air suspension:|front axle|rear axle|steer axle|drive axle|tag axle|front tire:|rear tire:|spare available:|brakes locked:|has power:|jacks lowered:|loaded:|trailer weight:|tractor length:|trailer length:|height:|wind fairing:|chain axle possible:|weight:|tow orientation:|towing orientation:|recommended towing orientation:|vendor confirmed|agent confirmed exception)/i.test(line))continue;if(/:\s*(?:Unknown|Pending|Not provided|Unavailable|Ignored - empty trailer)\s*$/i.test(line)&&!/^air (?:brakes|suspension):/i.test(line))continue; if(/^axles:/i.test(line)&&!/^axles:\s*\d+\s*\(confirmed\)/i.test(line))continue;let key=line.split(':')[0].toLowerCase().replace('manual class selected','motorhome class');if(seen.has(key))continue;seen.add(key);add(line);}
- if(u.damageGate!=='no'&&u.damageGate)add('Equipment exception review required for reported damage.');}
- add(`Equipment: ${valid?u.equipment:'Pending verification'}`);add(`TPG: ${valid?money(u.tpg):'Pending'}`);return out.join('\n');}
-root.TPERS={coverage,goal,over,compactVCR};if(typeof document==='undefined')return;
+const noOOP='No OOP Required — Proceed with dispatch.';
+function financialLines(finance,cost,plan){
+ if(!finance)return [];
+ if(finance.total===0)return [noOOP];
+ const covered=finance.client>0?money(finance.client):['100','200'].includes(plan)?plan+' miles':'';
+ return [`VQ - ${money(cost)}`,...(finance.profit===null?[]:[`TP Profit - ${money(finance.profit)}`]),
+  ...(covered?[`Coverage - ${covered}`]:[]),`CC Fee 3.5% - ${money(finance.fee)}`,`Total OOP - ${money(finance.total)}`];
+}
+root.TPERS={coverage,goal,over,financialLines};
+if(typeof document==='undefined'||!document.getElementById('ers-vcr'))return;
 const e=id=>document.getElementById(id),v=id=>e(id).value.trim(),n=id=>v(id)===''?NaN:Number(v(id)),check=id=>e(id).checked,set=(id,t)=>e(id).textContent=t;
 let vcrUnit=null,unit=null,serial=0,selected=null,rows=[],lastFingerprint=null,lastQuoteFingerprint=null,finance=null,ready=false,sourcingBlock="",coverageBlock="";
 const boatFields=['ers-boat-equipment','ers-boat-dims','ers-boat-plan'];let lastBoatVendor='';
-const fields=['ers-verified','ers-covered','ers-approval','ers-extra-ok','ers-paid','ers-profit-ok'];
-const manualIds=['ers-m-unit','ers-m-service','ers-m-type','ers-m-miles','ers-m-labor','ers-m-special','ers-m-equipment','ers-m-hitch','ers-m-length'];
-function manualUnit(){const kind=v('ers-m-type'),service=v('ers-m-service'),m=non(service)?0:n('ers-m-miles'),boat=kind.startsWith('boat-'),labor=0,special=e('ers-m-special').checked,hitch=v('ers-m-hitch'),length=n('ers-m-length');const validInputs=!!kind&&!!service&&Number.isFinite(m)&&m>=0&&Number.isInteger(labor)&&labor>=0&&!boat&&kind!=='travel-trailer';const tpg=validInputs?root.TPSharedTPG.getTPG(kind,m,{serviceType:service,laborCount:labor,specialty:special,hitchType:hitch,length:Number.isFinite(length)?length:0}):0;return {manual:true,valid:!!service&&Number.isFinite(m)&&m>=0&&(!boat||service==='tow'),unit:v('ers-m-unit')||kind||'Manual entry',serviceType:service,miles:m,tpg,equipment:v('ers-m-equipment'),vehicleType:boat?'hd':kind,isBoat:boat,specializedBoat:kind==='boat-specialized',hitch:v('ers-m-hitch'),length:v('ers-m-length'),notes:'Manual entry - not VCR verified',fingerprint:JSON.stringify(manualIds.map(id=>e(id).type==='checkbox'?e(id).checked:v(id)))};}
-function resolveUnit(){const auto=v('ers-input-source')==='auto'&&(vcrUnit?.valid||vcrUnit?.pricingReady);unit=auto?vcrUnit:manualUnit();hide('ers-manual-fields',!!auto);set('ers-input-status',auto?(vcrUnit.valid?'Using completed VCR. Choose manual entry to work independently.':'Using VCR pricing estimate. Verification pending: '+(vcrUnit.missingVerification||[]).join(', ')):'Manual entry - verify applicable equipment and pricing independently before dispatch.');return unit;}
-
+const fields=['ers-verified','ers-approval','ers-extra-ok','ers-paid','ers-profit-ok'];
+const savedIds=['ers-move','ers-pickup','ers-dropoff','ers-plan','ers-state','ers-ars-manual','ers-manual','ers-manual-extra'];
+const emptyUnit={valid:false,miles:0,tpg:0};
 function clearChecks(){fields.forEach(id=>{if(id!=='ers-approval')e(id).checked=false;});e('ers-disclaimer').value='';e('ers-copy-dispatch').disabled=true;}
 const hide=(id,val)=>e(id).hidden=val;
 const val=(r,k)=>r.node.querySelector(`[data-field="${k}"]`).value.trim();
@@ -48,7 +47,7 @@ let guidanceKey=null;
 function renderGuidance(priced,calcCost,plan){
  const costs=rows.map(rowCost).concat([calcCost]);hide('ers-sourcing-tips',!(priced&&costs.some(cost=>Number.isFinite(cost)&&cost>0&&cents(cost)-cents(unit.tpg)>=15000)));
  const applicable=!!finance&&finance.total>0;
- const key=JSON.stringify([unit,selected,calcCost,plan,finance,v('ers-move'),v('ers-pickup'),v('ers-dropoff'),v('ers-client'),check('ers-extra-ok')]);
+ const key=JSON.stringify([unit,selected,calcCost,plan,finance,v('ers-move'),v('ers-pickup'),v('ers-dropoff'),check('ers-extra-ok')]);
  if(key!==guidanceKey){guidanceKey=key;hide('ers-oop-guidance',true);e('ers-oop-declined').setAttribute('aria-expanded','false');for(const id of ['ers-oop-exhausted','ers-oop-denied','ers-oop-destination'])e(id).checked=false;}
  e('ers-oop-declined').disabled=!applicable;
  if(!applicable){hide('ers-oop-guidance',true);e('ers-oop-declined').setAttribute('aria-expanded','false');}
@@ -68,60 +67,124 @@ function renderDisclaimer(chosen){
  set('ers-d-status',ready?'Disclaimer ready to copy.':'Complete vendor sourcing and coverage to generate the disclaimer.');
 }
 function render(){
- resolveUnit();const laborResult=root.TPLabor.update(unit);unit={...unit,tpg:unit.tpg>0?unit.tpg+laborResult.total:unit.tpg,laborResult};const valid=!!(unit?.valid||unit?.pricingReady);const priced=valid&&Number.isFinite(unit.tpg)&&unit.tpg>0;
- set('ers-vcr-status',vcrUnit?.valid?'VCR complete. Transfer available.':vcrUnit?.pricingReady?'VCR pricing available. Complete verification before dispatch.':vcrUnit?.missingPricing?.length?'VCR pricing needs: '+vcrUnit.missingPricing.join(', '):'VCR optional for calculations; complete if needed for equipment review.');
- set('ers-equipment',unit.equipment?(unit.equipment+(unit.provisional?' (provisional)':'')):'Not entered');set('ers-tpg',priced?money(unit.tpg):'—');set('ers-limit',priced?money(unit.tpg+200):'—');set('ers-goal',valid?money(goal(unit.serviceType,unit.miles,unit.specializedBoat,unit.isBoat)):'—');
- e('ers-guide').value=priced&&unit.equipment?`Hey, I'm calling with Transit Pros wondering if you have ${unit.equipment} available?\n\nIf yes:\nGreat I have one in your area you might be interested in grabbing. It’s a ${unit.unit}${non(unit.serviceType)?' at '+(root.TPZip?.location('ers-pickup')||v('ers-pickup')||'[pickup]'):' going from '+(root.TPZip?.location('ers-pickup')||v('ers-pickup')||'[pickup]')+' to '+(root.TPZip?.location('ers-dropoff')||v('ers-dropoff')||'[drop off]')+' - a total of '+unit.miles+' loaded miles'}. ${unit.provisional?'Preliminary opening offer (verify equipment before commitment):':'The job pays'} ${money(unit.tpg)} - how quick can you get out there?${(unit.logistics||unit.description||unit.serviceDetails)?'\n\nADDITIONAL DETAILS TO CONFIRM WITH VENDOR\n'+(unit.logistics||unit.description||unit.serviceDetails):''}`:'Enter equipment, service, mileage and TPG or use VCR to generate guide.';
+ unit=vcrUnit||emptyUnit;const laborResult=root.TPLabor.update(unit);unit={...unit,tpg:unit.tpg>0?unit.tpg+laborResult.total:unit.tpg,laborResult};const valid=!!(unit?.valid||unit?.pricingReady);const priced=valid&&Number.isFinite(unit.tpg)&&unit.tpg>0;
+ set('ers-vcr-status',unit.valid?'VCR complete.':unit.pricingReady?'Verification needed: '+(unit.missingVerification||[]).join(', '):unit.missingPricing?.length?'Complete '+unit.missingPricing.join(', ')+'.':'Complete the VCR.');
+ set('ers-equipment',unit.equipment||'Pending');
+ set('ers-tpg',priced?money(unit.tpg):'—');
+ set('ers-limit',priced?money(unit.tpg+200):'—');
+ const pickup=root.TPZip?.location('ers-pickup')||v('ers-pickup')||'[pickup]';
+ const delivery=root.TPZip?.location('ers-dropoff')||v('ers-dropoff')||'[delivery]';
+ const rateLine=unit.valid?`The job pays ${money(unit.tpg)}.`:`The estimated rate is ${money(unit.tpg)}.`;
+ set('ers-guide',priced&&unit.equipment?`Hello, this is Transit Pros. Wondering if you have ${unit.equipment} available? It’s a ${unit.unit} going from ${pickup} to ${delivery} — ${unit.miles} loaded miles. ${rateLine} How quick can you get out there?`:'Complete equipment and mileage in Intake & VCR to populate the script.');
+ set('ers-guide-warning',priced&&!unit.valid?'Verification needed: '+(unit.missingVerification||unit.missing||[]).join(', '):'');
+ const details=unit.carrierDetails||unit.logistics||'';
+ set('ers-carrier-details',details?'Carrier details\n'+details:'');
  for(const r of rows){const cost=rowCost(r),status=r.node.querySelector('[data-field=indicator]');let label='';if(priced&&Number.isFinite(cost)&&cost>0){label=cost<=unit.tpg?`${money(unit.tpg-cost)} at / below TPG`:over(cost,unit.tpg)?`${money(cost-unit.tpg)} over TPG — external approval required`:`${money(cost-unit.tpg)} over TPG — within agent authority`;status.className=cost<=unit.tpg?'ers-ok':over(cost,unit.tpg)?'ers-block':'ers-warn';}status.textContent=label;const radio=r.node.querySelector('[data-field=select]');radio.disabled=!complete(r);if(!radio.disabled)selected=r.id;else if(selected===r.id)selected=null;radio.checked=selected===r.id;}
  const chosen=rows.find(r=>r.id===selected),chosenOK=!!(chosen&&complete(chosen));set('ers-vendor-status',chosenOK?`Quote entered • ${money(rowCost(chosen))} • ${rowETA(chosen)} min`:'Enter the agreed vendor price, ETA and actual equipment.');
- if(valid&&chosenOK)set('ers-goal',money(goal(unit.serviceType,unit.miles,unit.specializedBoat,unit.isBoat,rowCost(chosen),unit.tpg,root.TPPortalPolicy.isPullable(unit))));
  const plan=v('ers-plan'),isARS=plan==='ars',rate=valid&&isARS?rates():null;
  hide('ers-state-row',!isARS);hide('ers-ars-manual-row',!isARS||!!rate);hide('ers-manual-row',plan!=='manual');hide('ers-manual-extra-row',plan!=='manual');
- hide('ers-calc-cost-row',chosenOK);e('ers-calc-cost').disabled=chosenOK;if(chosenOK)e('ers-calc-cost').value='';finance=null;const draftCost=n('ers-calc-cost'),calcCost=chosenOK?rowCost(chosen):Number.isFinite(draftCost)?draftCost:rows.length?rowCost(rows[0]):NaN;let msg='Enter service, mileage if applicable, vendor cost and coverage.';
- if((valid||plan==='full')&&Number.isFinite(calcCost)&&calcCost>0){try{finance=coverage({plan,service:unit.serviceType,miles:unit.miles,vehicle:vehicleClass(),specializedBoat:!!unit.specializedBoat,isBoat:!!unit.isBoat,pullableUnit:root.TPPortalPolicy.isPullable(unit),tpg:unit.tpg,cost:calcCost,ars:rate?rate[0]*unit.miles+rate[1]:n('ers-ars-manual'),manual:n('ers-manual'),extra:n('ers-manual-extra')});msg=finance.profit!==null&&finance.profit<finance.target?'PROFIT WARNING — projected profit is below target. Review pricing and applicable external approvals.':'Coverage calculated. Confirm the applicable client requirements before dispatch.';}catch(err){msg=err.message;}}
- const revenue=finance&&finance.client!==null?finance.client+finance.base+finance.additional:null;
- const margin=revenue>0&&finance.profit!==null?(finance.profit/revenue*100).toFixed(2)+'%':null;
- set('ers-goal',finance?.target!=null?money(finance.target):'—');set('ers-coverage-status',msg+(finance&&!priced?' TPG missing: confirm TPG before dispatch.':'')+(finance&&(!chosenOK||Number.isFinite(draftCost))?' Standalone estimate.':''));set('ers-due',finance?money(finance.total):'—');set('ers-finance',finance?[`Vendor cost: ${money(calcCost)}`,...(priced?[`Over TPG: ${money(Math.max(0,calcCost-unit.tpg))}`]:[]),...(finance.target===null?[]:[`Target profit: ${money(finance.target)}`]),`Base OOP: ${money(finance.base)}`,`Processing fee (3.5%): ${money(finance.fee)}`,`TOTAL OOP: ${money(finance.total)}`,`Additional client funds: ${money(finance.additional)}`,...(finance.profit===null?[]:[`Projected profit: ${money(finance.profit)}`]),...(margin===null?[]:[`Projected profit margin: ${margin}`])].join('\n'):'');
+ const calcCost=chosenOK?rowCost(chosen):NaN;
+ let message='',calculated=null;
+ if(chosenOK&&plan){
+  try{
+   calculated=coverage({plan,service:unit.serviceType,miles:unit.miles,vehicle:vehicleClass(),specializedBoat:!!unit.specializedBoat,isBoat:!!unit.isBoat,pullableUnit:root.TPPortalPolicy.isPullable(unit),tpg:unit.tpg,cost:calcCost,ars:rate?rate[0]*unit.miles+rate[1]:n('ers-ars-manual'),manual:n('ers-manual'),extra:n('ers-manual-extra')});
+  }catch(error){message=error.message;}
+ }
  const boatKey=chosenOK&&unit.isBoat?JSON.stringify([unit.fingerprint,selected,rowCost(chosen),rowETA(chosen),val(chosen,'details'),v('ers-pickup'),v('ers-dropoff')]):'';
  if(boatKey!==lastBoatVendor){boatFields.forEach(id=>e(id).value='');lastBoatVendor=boatKey;}
  hide('ers-boat-confirm-row',!(valid&&unit.isBoat));
- set('ers-verified-label',valid&&unit.isBoat?'Selected vendor confirmed actual equipment, loaded dimensions and equipment capacity, hull and trailer condition, loading / offloading method, legal route, permits / escorts, all-in cost and ETA. Any scope change was reverified and repriced.':'Appropriate equipment, unit condition, all-in cost, ETA and logistics confirmed (manual or VCR)');
- const boatVerificationOK=!unit?.isBoat||boatFields.every(id=>!!v(id));
+ const boatVerificationOK=!unit.isBoat||boatFields.every(id=>!!v(id));
  const quoteFingerprint=JSON.stringify([unit,chosenOK?rowCost(chosen):null,chosenOK?rowETA(chosen):null,chosenOK?val(chosen,'details'):null,v('ers-move'),root.TPZip?.location('ers-pickup')||v('ers-pickup'),root.TPZip?.location('ers-dropoff')||v('ers-dropoff'),...boatFields.map(id=>v(id))]);
  if(quoteFingerprint!==lastQuoteFingerprint){e('ers-approval').checked=false;lastQuoteFingerprint=quoteFingerprint;}
- const fp=JSON.stringify([quoteFingerprint,v('ers-client'),plan,v('ers-state'),finance]);if(fp!==lastFingerprint){clearChecks();lastFingerprint=fp;}
- const needApproval=!!chosenOK&&priced&&over(rowCost(chosen),unit.tpg),needExtra=!!finance&&finance.additional>0,needPaid=!!finance&&finance.total>0;
- const needProfit=!!finance&&finance.target!==null&&finance.profit!==null&&finance.profit<finance.target;hide('ers-profit-row',!needProfit);set('ers-profit-label',finance?.profit<0?'External management approval obtained for projected loss':'External lead approval obtained for reduced profit');hide('ers-approval-row',!needApproval);hide('ers-extra-row',!needExtra);hide('ers-paid-row',!needPaid);
- const dispatchContext=priced&&['tow','split-tow'].includes(unit.serviceType)&&(unit.manual||unit.valid)&&!!unit.equipment&&!!unit.vehicleType&&(!unit.manual||unit.vehicleType!=="travel-trailer"||!!vehicleClass());
- const dispatchFinance=chosenOK&&finance&&cents(calcCost)===cents(rowCost(chosen))&&!Number.isFinite(draftCost);
- ready=!!(dispatchContext&&dispatchFinance&&boatVerificationOK&&check('ers-verified')&&(plan==='full'||check('ers-covered'))&&(!needProfit||check('ers-profit-ok'))&&(!needApproval||check('ers-approval'))&&(!needExtra||check('ers-extra-ok'))&&(!needPaid||check('ers-paid')));
- const missing=[];if(!dispatchContext)missing.push(!unit.manual&&unit.pricingReady?'VCR verification: '+(unit.missingVerification||[]).join(', '):'service, class, equipment and TPG (manual or VCR)');if(!chosenOK)missing.push('selected vendor');if(!finance)missing.push('coverage');if(needProfit&&!check('ers-profit-ok'))missing.push(finance.profit<0?'management loss approval':'lead reduced-profit approval');if(!boatVerificationOK)missing.push('actual boat vendor equipment, dimensions and handling / permit plan');if(!check('ers-verified'))missing.push('equipment / logistics confirmation');if(plan!=='full'&&!check('ers-covered'))missing.push('client coverage confirmation');if(needApproval&&!check('ers-approval'))missing.push('external over-TPG approval');if(needExtra&&!check('ers-extra-ok'))missing.push('additional funds approval');if(needPaid&&!check('ers-paid'))missing.push('OOP collection');
- e('ers-covered').closest('label').hidden=plan==='full';
- e('ers-oop-declined').hidden=!needPaid;
+ const fp=JSON.stringify([quoteFingerprint,...savedIds.map(v),calculated]);
+ if(fp!==lastFingerprint){clearChecks();lastFingerprint=fp;}
+ const coveredProfit=calculated?.client>0?(cents(calculated.client)-cents(calcCost))/100:null;
+ const canWaive=calculated?.total>0&&['500','1000'].includes(plan)&&coveredProfit>0;
+ const belowTarget=calculated?.target!=null&&calculated.profit!=null&&calculated.profit<calculated.target;
+ const needProfit=canWaive||belowTarget;
+ const waived=canWaive&&check('ers-profit-ok');
+ finance=waived?{...calculated,base:0,fee:0,total:0,profit:coveredProfit}:calculated;
+ const needApproval=chosenOK&&priced&&over(calcCost,unit.tpg);
+ const needExtra=!!finance&&finance.additional>0;
+ const needPaid=!!finance&&finance.total>0;
+ hide('ers-profit-row',!needProfit);
+ set('ers-profit-label',canWaive?'Team Lead approved reduced profit to waive OOP':finance?.profit<0?'External management approval obtained for projected loss':'External lead approval obtained for reduced profit');
+ hide('ers-approval-row',!needApproval);hide('ers-extra-row',!needExtra);hide('ers-paid-row',!needPaid);
+ hide('ers-oop-declined',!needPaid);
+ const lines=financialLines(finance,calcCost,plan);
+ set('ers-coverage-status',message);
+ set('ers-finance',lines.join('\n'));
  sourcingBlock=!priced||!['tow','split-tow'].includes(unit.serviceType)?'Complete Tow or Split Tow pricing in Intake & VCR.':!chosenOK?'Enter the agreed vendor price, ETA and actual equipment.':needApproval&&!check('ers-approval')?'Record external approval for the over-TPG quote before continuing.':'';
- coverageBlock=ready?'':missing.join(', ');
- set('ers-ready',ready?'READY FOR DISPATCH — agent confirmations recorded.':'DISPATCH LOCKED — '+missing.join(', '));e('ers-ready').className=ready?'ers-ok':'ers-block';renderDisclaimer(chosen);
+ const missing=[];
+ if(!unit.valid||!unit.equipment)missing.push('VCR: '+((unit.missingVerification||unit.missing||[]).join(', ')||'complete intake and identify equipment'));
+ if(sourcingBlock)missing.push(sourcingBlock);
+ if(!finance)missing.push('applicable coverage');
+ if(belowTarget&&!check('ers-profit-ok'))missing.push(finance.profit<0?'management loss approval':'lead reduced-profit approval');
+ if(!boatVerificationOK)missing.push('actual boat equipment, loaded dimensions and handling / permit plan');
+ if(!check('ers-verified'))missing.push('equipment confirmation');
+ if(needExtra&&!check('ers-extra-ok'))missing.push('additional funds approval');
+ if(needPaid&&!check('ers-paid'))missing.push('OOP payment confirmation');
+ coverageBlock=missing.join(' · ');
+ ready=missing.length===0;
+ renderDisclaimer(chosen);
  renderGuidance(priced,calcCost,plan);
- const unitNote=unit.manual?(vcrUnit?.unit?(vcrUnit.isBoat?compactVCR(vcrUnit,!!vcrUnit.valid):`${vcrUnit.valid?'UNIT VERIFICATION':'VCR DRAFT - incomplete'}\n${vcrUnit.notes||''}`):valid?['MANUAL INPUT - NOT VCR VERIFIED',`Unit: ${unit.unit}`,`Service: ${unit.serviceType}`,`Equipment: ${unit.equipment||'Pending'}`,`TPG: ${priced?money(unit.tpg):'Pending'}`].join('\n'):''):unit?.unit?(unit.isBoat?compactVCR(unit,valid):`${unit.valid?'UNIT VERIFICATION':'VCR DRAFT - incomplete'}\n${unit.notes||''}`):'';
- e('ers-vcr-note').value=unitNote;root.TPAccident?.update(unit);
- const oopNote=chosenOK&&dispatchFinance?[`Actual equipment: ${val(chosen,'details')}`,`Agreed rate: ${money(rowCost(chosen))}`,`ETA: ${rowETA(chosen)} minutes`,v('ers-client')?`Client: ${v('ers-client')}`:'',`Coverage: ${e('ers-plan').selectedOptions[0]?.textContent}`,finance?`Base OOP: ${money(finance.base)}\n3.5% fee: ${money(finance.fee)}\nOOP total: ${money(finance.total)} — ${needPaid?(check('ers-paid')?'Collected (agent confirmed)':'Pending collection'):'No OOP due'}`:'Coverage calculation pending',needExtra?`Additional funds: ${money(finance.additional)} — ${check('ers-extra-ok')?'Approved externally':'Pending approval'}`:'',needApproval?`Over-TPG approval: ${check('ers-approval')?'Confirmed externally':'Pending'}`:'',needProfit?`Reduced profit approval: ${check('ers-profit-ok')?'Confirmed externally':'Pending'}`:'',`Coverage confirmation: ${plan==='full'||check('ers-covered')?'Confirmed':'Pending'}`,...(unit.isBoat?[`Actual vendor equipment: ${v('ers-boat-equipment')||'Pending'}`,`Verified loaded dimensions and equipment capacity: ${v('ers-boat-dims')||'Pending'}`,`Confirmed handling and permit plan: ${v('ers-boat-plan')||'Pending'}`]:[]),`Equipment / logistics confirmation: ${check('ers-verified')&&boatVerificationOK?'Confirmed':'Pending'}`,`Status: ${ready?'Ready for dispatch':'Pending dispatch requirements'}`].filter(Boolean).join('\n'):finance?['DRAFT - standalone estimate',`Vendor cost: ${money(calcCost)}`,`Base OOP: ${money(finance.base)}`,`OOP total: ${money(finance.total)}`, 'No payment or approval confirmed'].join('\n'):chosenOK?['DRAFT - vendor only',`Actual equipment: ${val(chosen,'details')}`,`Agreed rate: ${money(rowCost(chosen))}`,`ETA: ${rowETA(chosen)} minutes`,'Coverage / dispatch approval pending'].join('\n'):'';e('ers-oop-note').value=[oopNote,root.TPLabor.note(laborResult)].filter(Boolean).join('\n');
- for(const button of document.querySelectorAll('[data-copy]')){const target=button.dataset.copy;button.disabled=!e(target).value;}
+ const boatDetails=unit.isBoat&&unit.unit?['VEHICLE CONDITION REPORT',`Unit: ${unit.unit}`,`Loaded Miles: ${unit.miles}`,'', 'CARRIER REQUIREMENTS',unit.logistics,'','INTERNAL PRICING',`TPG: ${money(unit.tpg)}`].join('\n'):'';
+ e('ers-vcr-note').value=boatDetails||(unit.unit?unit.notes||'':'');
+ root.TPAccident?.update(unit);
+ const moveNotes=chosenOK?[
+  `Actual equipment: ${val(chosen,'details')}`,`ETA: ${rowETA(chosen)} minutes`,...lines,
+  needPaid?(check('ers-paid')?'OOP payment confirmed':'OOP payment pending'):'',
+  waived?'Team Lead approved reduced profit to waive OOP':'',
+  needApproval&&check('ers-approval')?'Over-TPG quote approved externally':'',
+  needExtra&&check('ers-extra-ok')?'Additional client funds approved externally':'',
+  ...boatFields.map(id=>v(id)),
+  root.TPLabor.note(laborResult)
+ ]:[];
+ e('ers-oop-note').value=moveNotes.filter(Boolean).join('\n');
+ for(const button of document.querySelectorAll('[data-copy]')){const target=button.dataset.copy;button.disabled=target==='ers-guide'?!priced||!unit.equipment:!e(target).value;}
  }
- window.addEventListener('tp-ers-unit',ev=>{const prev=vcrUnit;vcrUnit=ev.detail;if(v('ers-input-source')==='auto'&&(prev?.valid||vcrUnit?.valid||prev?.pricingReady||vcrUnit?.pricingReady)&&JSON.stringify(prev)!==JSON.stringify(vcrUnit)){selected=null;clearChecks();}render();});
- for(const id of manualIds){e(id).addEventListener('input',()=>{e('ers-input-source').value='manual';selected=null;clearChecks();render();});}
- window.addEventListener('tp-unit-kind-change',ev=>{vcrUnit=null;selected=null;clearChecks();if(ev.detail?.boat){e('ers-m-type').value='boat-specialized';e('ers-m-service').value='tow';e('ers-input-source').value='auto';}else if(v('ers-m-type').startsWith('boat-')){e('ers-m-type').value='';}render();});
- e('ers-input-source').addEventListener('change',()=>{selected=null;clearChecks();render();});
- e('ers-calc-cost').addEventListener('input',render);
+ root.addEventListener('tp-ers-unit',ev=>{vcrUnit=ev.detail;render();});
+ root.addEventListener('tp-unit-kind-change',()=>{vcrUnit=null;render();});
  e('ers-oop-declined').addEventListener('click',()=>{const panel=e('ers-oop-guidance');panel.hidden=!panel.hidden;e('ers-oop-declined').setAttribute('aria-expanded',String(!panel.hidden));});
  for(const id of ['ers-oop-exhausted','ers-oop-denied','ers-oop-destination'])e(id).addEventListener('change',render);
 
- for(const id of ['ers-move','ers-pickup','ers-dropoff','ers-pickup-zip','ers-dropoff-zip','ers-client','ers-plan','ers-state','ers-ars-manual','ers-manual','ers-manual-extra',...boatFields,...fields]){e(id).addEventListener('input',render);e(id).addEventListener('change',render);}
+ for(const id of [...savedIds,'ers-pickup-zip','ers-dropoff-zip',...boatFields,...fields]){e(id).addEventListener('input',render);e(id).addEventListener('change',render);}
  for(const st of [...new Set(Object.values(root.TPERSARS||{}).flatMap(x=>Object.keys(x)))].sort()){const o=document.createElement('option');o.value=st;o.textContent=st;e('ers-state').append(o);}
- e('ers-reset').addEventListener('click',()=>{if(window.TPSavedMoves?!window.TPSavedMoves.canReset():!window.confirm('Clear this move and start a new one?'))return;vcrUnit=null;unit=null;selected=null;rows=[];serial=0;lastFingerprint=null;lastQuoteFingerprint=null;e('ers-approval').checked=false;e('ers-vendors').replaceChildren();for(const id of ['ers-move','ers-pickup','ers-dropoff','ers-client','ers-plan','ers-state','ers-ars-manual','ers-manual','ers-manual-extra',...boatFields])e(id).value='';lastBoatVendor='';for(const id of manualIds){if(e(id).type==='checkbox')e(id).checked=false;else e(id).value=id==='ers-m-labor'?'0':'';}e('ers-calc-cost').value='';e('ers-input-source').value='auto';clearChecks();root.TPLabor.reset();window.dispatchEvent(new Event('tp-ers-reset'));addVendor();set('ers-copy-status','');e('ers-vcr').scrollIntoView();});
- for(const b of document.querySelectorAll('[data-copy]'))b.addEventListener('click',async()=>{render();if(b.disabled)return;const target=e(b.dataset.copy);try{await navigator.clipboard.writeText(target.value);set('ers-copy-status','Copied.');}catch{target.focus();target.select();set('ers-copy-status','Clipboard unavailable. Select and copy the text manually.');}});
- root.TPSavedWorkspace={read:()=>({accident:root.TPAccident?.read(),labor:root.TPLabor.read(),fields:Object.fromEntries(['ers-move','ers-pickup','ers-dropoff','ers-client','ers-plan','ers-state','ers-ars-manual','ers-manual','ers-manual-extra','ers-calc-cost','ers-input-source',...manualIds,...boatFields].map(id=>[id,e(id).type==='checkbox'?e(id).checked:e(id).value])),vendors:rows.map(r=>Object.fromEntries(['cost','eta','details'].map(k=>[k,val(r,k)])))}),restore:data=>{e('ers-approval').checked=false;lastQuoteFingerprint=null;root.TPAccident?.restore(data.accident);root.TPLabor.restore(data.labor);selected=null;clearChecks();for(const id of ['ers-move','ers-pickup','ers-dropoff','ers-client','ers-plan','ers-state','ers-ars-manual','ers-manual','ers-manual-extra','ers-calc-cost','ers-input-source',...manualIds,...boatFields]){const c=e(id),x=data.fields?.[id];if(c.type==='checkbox')c.checked=x===true;else c.value=typeof x==='string'?x:(id==='ers-m-labor'?'0':id==='ers-input-source'?'auto':'');}rows=[];serial=0;e('ers-vendors').replaceChildren();const vendor=(Array.isArray(data.vendors)&&data.vendors.find(v=>v?.cost))||data.vendors?.[0]||{};const row=addVendor();for(const key of ['cost','eta','details'])row.node.querySelector('[data-field="'+key+'"]').value=typeof vendor[key]==='string'?vendor[key]:'';lastFingerprint=null;render();if(unit.isBoat){for(const id of boatFields)e(id).value=typeof data.fields?.[id]==='string'?data.fields[id]:'';}clearChecks();render();}};
+ function resetVendor(){
+  rows=[];serial=0;selected=null;lastBoatVendor='';lastFingerprint=null;lastQuoteFingerprint=null;
+  e('ers-approval').checked=false;e('ers-vendors').replaceChildren();clearChecks();
+  return addVendor();
+ }
+ e('ers-reset').addEventListener('click',()=>{
+  if(root.TPSavedMoves&&!root.TPSavedMoves.canReset())return;
+  vcrUnit=null;
+  for(const id of [...savedIds,...boatFields])e(id).value='';
+  root.TPLabor.reset();resetVendor();
+  root.dispatchEvent(new Event('tp-ers-reset'));set('ers-copy-status','');
+ });
+ for(const b of document.querySelectorAll('[data-copy]'))b.addEventListener('click',async()=>{
+  render();
+  if(b.disabled)return;
+  const target=e(b.dataset.copy);
+  try{await navigator.clipboard.writeText(target.value??target.textContent);set('ers-copy-status','Copied.');}
+  catch{target.focus();target.select?.();set('ers-copy-status','Clipboard unavailable. Select and copy the text manually.');}
+ });
+ root.TPSavedWorkspace={
+  read:()=>({accident:root.TPAccident?.read(),labor:root.TPLabor.read(),fields:Object.fromEntries([...savedIds,...boatFields].map(id=>[id,e(id).value])),vendors:rows.map(r=>Object.fromEntries(['cost','eta','details'].map(k=>[k,val(r,k)])))}),
+  restore(data){
+   root.TPAccident?.restore(data.accident);
+   root.TPLabor.restore(data.labor);
+   for(const id of savedIds)e(id).value=typeof data.fields?.[id]==='string'?data.fields[id]:'';
+   const row=resetVendor();
+   const vendor=(Array.isArray(data.vendors)&&data.vendors.find(v=>v?.cost))||data.vendors?.[0]||{};
+   for(const key of ['cost','eta','details'])row.node.querySelector('[data-field="'+key+'"]').value=typeof vendor[key]==='string'?vendor[key]:'';
+   render();
+   if(unit.isBoat)for(const id of boatFields)e(id).value=typeof data.fields?.[id]==='string'?data.fields[id]:'';
+   render();
+  }
+ };
  root.TPERS.sourcingBlock=()=>{render();return sourcingBlock;};
  root.TPERS.coverageBlock=()=>{render();return coverageBlock;};
- root.TPLabor.mount(e('ers-input-status').closest('section'),()=>{clearChecks();render();});
+ root.TPLabor.mount(e('ers-coverage'),()=>{clearChecks();render();});
  addVendor();
 })(typeof window==='undefined'?globalThis:window);

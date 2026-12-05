@@ -2,7 +2,6 @@
 'use strict';
 const e=id=>document.getElementById(id);
 const ers=!!e('ers-vcr');
-const main=document.querySelector('main');
 const titles=ers?['Intake & VCR','Vendor Sourcing','Coverage & OOP','Dispatch Disclaimer']:
   ['Intake & VCR','Vendor Sourcing','Client Quote'];
 
@@ -34,31 +33,10 @@ let screens;
 if(ers){
   const coverage=e('ers-coverage'), sourcing=e('ers-sourcing'), dispatch=e('ers-dispatch');
   const confirmations=e('ers-confirmations');
-  const ready=e('ers-ready');
-  coverage.append(e('tp-additional-labor'),confirmations,ready);
+  coverage.append(e('tp-additional-labor'),confirmations);
   sourcing.append(e('ers-approval-row'));
   e('ers-vendors').after(e('tp-vendor-maps'));
-  const quick=details('Manual quick pricing calculator',e('ers-manual-context'));
-  screens=[stage(e('ers-vcr'),quick),stage(sourcing),stage(coverage),stage(dispatch,e('ers-notes'))];
-  // The optional coverage estimate uses the same calculation and inputs.
-  const calculator=document.createElement('dialog');
-  calculator.className='tp-guided-calculator';
-  calculator.setAttribute('aria-labelledby','ers-coverage-title');
-  coverage.querySelector('h2').id='ers-coverage-title';
-  const openCalculator=document.createElement('button');
-  openCalculator.type='button';
-  openCalculator.textContent='Open standalone coverage estimate';
-  const closeCalculator=document.createElement('button');
-  closeCalculator.type='button';
-  closeCalculator.textContent='Close estimate';
-  calculator.append(closeCalculator);
-  quick.append(openCalculator,calculator);
-  openCalculator.addEventListener('click',()=>{
-    calculator.append(coverage);
-    calculator.showModal();
-  });
-  closeCalculator.addEventListener('click',()=>calculator.close());
-  calculator.addEventListener('close',()=>screens[2].prepend(coverage));
+  screens=[stage(e('ers-vcr')),stage(sourcing),stage(coverage),stage(dispatch,e('ers-notes'))];
 
   // Accident response is an independent tool that can be opened from every stage.
   const accident=e('tp-accident');
@@ -70,19 +48,12 @@ if(ers){
   const form=e('sq-form');
   const vendors=e('sq-p-name').closest('.sq-panel').parentElement;
   const backup=details('Backup vendor',e('sq-b-name').closest('.sq-panel'));
-  const pricing=details('Pricing inputs and manual quick calculator',e('sq-tpg').closest('.sq-panel'));
   const intake=stage(e('sq-intake'),e('unit-vcr'));
-  intake.append(pricing);
-  // Keep the pricing controls associated with the existing quote form.
-  pricing.querySelectorAll('input,select').forEach(control=>control.setAttribute('form',form.id));
-  for(const event of ['input','change'])pricing.addEventListener(event,ev=>{
-    if(ev.target.matches('input,select'))root.TPSpecialty.pricingChanged(ev);
-  });
   const results=e('sq-results');
   const templates=e('sq-note').closest('.sq-panel').parentElement;
-  const hold=templates.nextElementSibling.nextElementSibling;
+  const hold=e('sq-hold');
   const heading=builder.querySelector('h2');
-  const source=stage(heading,e('sq-guide-panel'),e('sq-npa-client').closest('.sq-panel'),e('sq-travel-policy'),
+  const source=stage(heading,e('sq-guide-panel'),e('sq-npa-panel'),e('sq-travel-policy'),e('tp-additional-labor'),
     vendors,e('tp-priority-vendors'),e('tp-priority-status'),e('tp-vendor-maps'));
   form.prepend(source);
   form.prepend(e('sq-copy-status'));
@@ -92,9 +63,6 @@ if(ers){
   quote.prepend(title);
   builder.querySelector(':scope > p')?.remove();
   e('sq-reset').hidden=true;
-  const tools=form.querySelector('a[href="specialty-disclaimer.html"]').closest('p');
-  tools.querySelector('a[href="specialty-step2.html"]').textContent='Post-approval move notes';
-  main.append(tools);
   screens=[intake,source,quote];
   root.addEventListener('tp-move-opened',()=>{backup.open=!!e('sq-b-name').value;});
   root.addEventListener('tp-specialty-reset',()=>{backup.open=false;});
