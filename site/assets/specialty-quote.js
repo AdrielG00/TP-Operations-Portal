@@ -30,6 +30,9 @@
  let verified=null;
  function clear(ids){for(const id of ids)el(id).checked=false;}
  function resetConfirmations(){clear([...approvals,...vendorChecks,'sq-rate-confirm']);}
+ function vendorEvidence(prefix,boatPlan){
+  return JSON.stringify([verified?.fingerprint,root.TPZip?.lines(),readVendor(prefix),val(boatPlan),val('sq-equipment')]);
+ }
  function renderNPA(context,p,s){
   const type=context?.vehicleType,length=context?.length;
   const cls=root.TPNPA.classify(type,length==null||length===''?NaN:Number(length),!!context?.isBoat);
@@ -137,6 +140,7 @@
   el('sq-client').value=quoteEmail(context,r.quote,equipment,first.equipment);
   const missing=[];
   if(!context.valid)missing.push('resolve vehicle verification');
+  if(root.TPPortalPolicy.ldFlatbedConflict(context,first.equipment)||root.TPPortalPolicy.ldFlatbedConflict(context,equipment))missing.push('resolve the LD flatbed and vendor equipment mismatch');
   if(!p.name||!p.equipment)missing.push('enter primary vendor name and equipment');
   if(boat&&(!val('sq-boat-primary-plan')||!el('sq-boat-primary-ok').checked))missing.push('confirm boat equipment and logistics');
   if(pullable&&!['central','local'].includes(sourcing))missing.push('select the carrier sourcing method');
@@ -164,7 +168,7 @@
  function changed(event){
   const id=event.target.id;
   if(['sq-qualified','sq-boat-primary-ok','sq-fallback-check'].includes(id))clear(['sq-lead','sq-boat-over-ok']);
-  if(savedIds.includes(id)&&id!=='sq-method'){
+  if(savedIds.includes(id)&&!['sq-method','sq-po','sq-reason'].includes(id)){
    clear(['sq-lead','sq-boat-over-ok']);
    if(id==='sq-travel-source')clear(['sq-fallback-check']);
    if(id.startsWith('sq-b-')||id==='sq-boat-backup-plan')clear(['sq-qualified']);
@@ -190,14 +194,21 @@
  });
  root.addEventListener('tp-unit-kind-change',()=>activate(null));
  root.TPSavedWorkspace={
-  read:()=>({labor:root.TPLabor.read(),fields:Object.fromEntries(savedIds.map(id=>[id,el(id).value]))}),
+  read:()=>({labor:root.TPLabor.read(),vendorEvidence:{
+   primary:el('sq-boat-primary-ok').checked?vendorEvidence('sq-p','sq-boat-primary-plan'):null,
+   backup:el('sq-qualified').checked?vendorEvidence('sq-b','sq-boat-backup-plan'):null
+  },fields:Object.fromEntries(savedIds.map(id=>[id,el(id).value]))}),
   prepare(){verified=null;root.TPLabor.reset();},
   restore(data){
    root.TPLabor.restore(data.labor);
    for(const id of savedIds)el(id).value=typeof data.fields?.[id]==='string'?data.fields[id]:'';
    // Use the restored native VCR recommendation, including the current LD policy.
-   if(verified)el('sq-equipment').value=verified.equipment||'';
-   resetConfirmations();render();
+   if(verified&&!val('sq-equipment'))el('sq-equipment').value=verified.equipment||'';
+   resetConfirmations();
+   const evidence=data.vendorEvidence;
+   if(evidence?.primary&&evidence.primary===vendorEvidence('sq-p','sq-boat-primary-plan'))el('sq-boat-primary-ok').checked=true;
+   if(evidence?.backup&&evidence.backup===vendorEvidence('sq-b','sq-boat-backup-plan'))el('sq-qualified').checked=true;
+   render();
   }
  };
  root.TPLabor.mount(el('sq-travel-policy'),()=>{clear([...approvals,'sq-rate-confirm']);render();});
