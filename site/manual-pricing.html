@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Manual Pricing Calculator | Transit Pros</title>
+  <link rel="stylesheet" href="assets/portal.css">
+  <link rel="stylesheet" href="assets/ers-workspace.css">
+  <link rel="stylesheet" href="assets/guided-workflow.css?v=refinement2">
+  <script defer src="assets/tpg-engine.js"></script>
+  <script defer src="assets/portal-policy.js?v=refinement2"></script>
+  <script defer src="assets/ers-ars-rates.js?v=1"></script>
+  <script defer src="assets/ers-workspace.js?v=refinement2"></script>
+  <script defer src="assets/specialty-quote.js?v=refinement2"></script>
+  <script defer src="assets/manual-pricing.js?v=1"></script>
+</head>
+<body class="tp-portal tp-home">
+<div class="tp-chrome">
+  <header class="tp-topbar"><a class="tp-brand" href="index.html"><img src="legacy/ui/transit-pros-logo.png" alt=""><span>TRANSIT PROS<small>Operations portal</small></span></a></header>
+<nav class="tp-sidebar" aria-label="Portal navigation">
+<div class="tp-group">Workspaces</div>
+<a href="index.html">Dashboard</a>
+<a href="ers.html">ERS Workspace</a>
+<a href="specialty.html">Specialty Workspace</a>
+<div class="tp-group">Standalone Tools</div>
+<a href="ers.html#tp-accident">Accident Response</a>
+<a href="manual-pricing.html" aria-current="page">Manual Pricing Calculator</a>
+<a href="specialty-disclaimer.html">Dispatch Disclaimer</a>
+<a href="cheat/index.html">VCR</a>
+<a href="legacy/spc.html">Specialty Resources</a>
+<div class="tp-group">Communication</div>
+<a href="legacy/email.html">Email Updates</a>
+<a href="legacy/email-rqst.html">ERS Templates</a>
+<a href="legacy/inquiries.html">Inquiries</a>
+<div class="tp-group">Resources</div>
+<a href="legacy/clients.html">Client SOPs</a>
+<a href="legacy/call-assistance.html">Call Assistance</a>
+<a href="legacy/dispatch-assistance.html">Dispatch Assistance</a>
+<a href="legacy/help.html">FAQ / Common Issues</a>
+<a href="legacy/ersdirectory.html">ERS Directory</a>
+</nav>
+</div>
+<main class="tp-dashboard ers-workspace">
+  <section class="tp-hero"><h1>Manual Pricing Calculator</h1><p>Estimate pricing independently. Verify equipment and scope with the applicable VCR before committing a quote.</p></section>
+  <section class="ers-panel">
+    <form id="mp-form">
+      <div class="ers-grid">
+        <label>Department<select id="mp-dept"><option value="ers">ERS</option><option value="specialty">Specialty</option></select></label>
+        <label>Service<select id="mp-service"><option value="tow">Tow</option><option value="split-tow">Split Tow</option><option value="jump">Jump Start</option><option value="tire">Tire Service</option><option value="winch">Winch / Recovery</option></select></label>
+        <label>Vehicle class<select id="mp-class"><option value="ld">Light Duty</option><option value="md">Medium Duty</option><option value="hd">Heavy Duty</option><option value="md-rv">MD Motorhome</option><option value="hd-rv">HD Motorhome</option><option value="diesel-pusher-rv">Diesel Pusher</option><option value="tractor">Tractor</option><option value="semi-trailer">Semi Trailer</option><option value="semi-combination">Tractor and Trailer</option><option value="truck-or-trailer-only">Truck or Trailer</option></select></label>
+        <label>Loaded miles<input id="mp-miles" type="number" min="0" step="any"></label>
+        <label><input id="mp-special" type="checkbox">Specialty equipment adjustment</label>
+        <label>Vendor quote ($)<input id="mp-cost" type="number" min="0.01" step="0.01"></label>
+        <label id="mp-coverage-row">Coverage<select id="mp-coverage"><option value="">Choose coverage for OOP estimate</option><option value="none">No coverage</option><option value="full">Fully covered</option><option value="500">AAA/ACG $500 RV</option><option value="1000">AAA/ACG 2 PO / $1,000</option><option value="100">100-mile coverage</option><option value="200">200-mile coverage</option><option value="ars">ARS contracted</option><option value="manual">Verified custom amounts</option></select></label>
+        <label id="mp-ars-row" hidden>Verified ARS contracted rate ($)<input id="mp-ars" type="number" min="0" step="0.01"></label>
+        <label id="mp-custom-row" hidden>Verified OOP before fee ($)<input id="mp-custom" type="number" min="0" step="0.01"></label>
+        <label id="mp-extra-row" hidden>Additional client funds ($)<input id="mp-extra" type="number" min="0" step="0.01"></label>
+        <label id="mp-backup-row" hidden>Qualified backup quote ($)<input id="mp-backup" type="number" min="0.01" step="0.01"></label>
+      </div>
+      <pre id="mp-result" class="ers-finance" aria-live="polite"></pre>
+    </form>
+    <p>Use the dedicated <a href="cheat/index.html">VCR</a> for boat and travel trailer pricing and verification.</p>
+  </section>
+</main>
+</body>
+</html>

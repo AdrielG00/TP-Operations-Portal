@@ -28,6 +28,21 @@ function snapshot(){
     workspace:root.TPSavedWorkspace.read(),stage:root.TPGuided?.stage()??0
   };
 }
+function nativeAnswers(data){
+  const fields=data.workspace.fields||{};
+  const fromManual=department==='ers'?fields['ers-input-source']==='manual':data.workspace.manual===true;
+  if(data.kind!=='standard'||!fromManual||data.native.vehicleType)return data.native;
+  const ids=department==='ers'
+    ? {unitDescription:'ers-m-unit',serviceType:'ers-m-service',vehicleType:'ers-m-type',miles:'ers-m-miles',hitchType:'ers-m-hitch',length:'ers-m-length'}
+    : {unitDescription:'sq-manual-unit',serviceType:'sq-service',vehicleType:'sq-type',miles:'sq-miles',hitchType:'sq-hitch',length:'sq-length'};
+  const answers={...data.native};
+  for(const [name,id] of Object.entries(ids)){
+    if(!answers[name]&&typeof fields[id]==='string')answers[name]=fields[id];
+  }
+  // Legacy calculator fields are intake details only and do not confirm vehicle safety.
+  if(!['tow','split-tow'].includes(answers.serviceType))answers.serviceType='';
+  return answers;
+}
 function refresh(selected=list.value){
   const query=search.value.trim().toLowerCase();
   list.replaceChildren();
@@ -115,7 +130,7 @@ el('tp-save-load').addEventListener('click',guarded(async()=>{
     root.TPSavedWorkspace.prepare?.();
     root.TPSavedBoat.setKind(data.kind);
     await Promise.race([
-      root.TPSavedNative.restore(data.native),
+      root.TPSavedNative.restore(nativeAnswers(data)),
       new Promise((_,reject)=>setTimeout(()=>reject(Error('VCR restore timed out. Reopen the page and try again.')),5000))
     ]);
     if(data.kind==='boat')root.TPSavedBoat.restore(data.boat);
