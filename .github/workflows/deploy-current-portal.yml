@@ -1,0 +1,65 @@
+name: Deploy Current Portal
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate current portal
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in site/index.html site/ers.html site/specialty.html site/specialty-disclaimer.html site/assets/guided-workflow.js site/assets/guided-workflow.css site/assets/saved-moves.js site/assets/zip-locations.js site/assets/vendor-sourcing.js site/assets/priority-vendors.js; do
+            test -s "$f"
+          done
+          find site/assets -type f -name '*.js' -print0 | xargs -0 -r -n 1 node --check
+          node --check site/cheat/ers-unit/unit.js
+          node --check site/cheat/specialty-unit/unit.js
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          from urllib.parse import urlsplit, unquote
+          class Check(HTMLParser):
+              def __init__(self, page):
+                  super().__init__(); self.page = page; self.errors = []; self.guided = False
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == 'script': ref = attrs.get('src', '')
+                  elif tag == 'link' and 'stylesheet' in attrs.get('rel', '').split(): ref = attrs.get('href', '')
+                  else: return
+                  u = urlsplit(ref)
+                  if not u.path or u.scheme or u.netloc or u.path.startswith('/'): return
+                  path = self.page.parent / unquote(u.path)
+                  if not path.is_file(): self.errors.append(ref)
+                  if tag == 'script' and path.name == 'guided-workflow.js': self.guided = True
+          for name in ['index.html', 'ers.html', 'specialty.html', 'specialty-disclaimer.html']:
+              p = Path('site') / name
+              c = Check(p); c.feed(p.read_text(encoding='utf-8'))
+              assert not c.errors, f'{name}: missing assets {c.errors}'
+              if name in ['ers.html', 'specialty.html']:
+                  assert c.guided, f'{name}: guided workflow script missing'
+          print('Current portal files and local script/style references validated.')
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy current site
+        id: deployment
+        uses: actions/deploy-pages@v4
