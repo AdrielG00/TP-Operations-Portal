@@ -58,7 +58,7 @@ const native=e(ers?'ers-vcr-root':'specialty-unit-root'),event='tp-'+department+
 function publish(x){if(kind.value==='boat')root.dispatchEvent(new CustomEvent(event,{detail:x}));}
 root.addEventListener(event,ev=>{if(kind.value==='boat'&&!ev.detail?.isBoat)ev.stopImmediatePropagation();},true);
 const form=mount(host,publish);
-root.TPSavedBoat={read:()=>Object.fromEntries(Object.entries(form.controls).map(([k,c])=>[k,c.type==='checkbox'?c.checked:c.value])),restore:data=>{for(const [k,c] of Object.entries(form.controls)){if(c.type==='checkbox')c.checked=false;else c.value=typeof data[k]==='string'?data[k]:'';}return form.render();}};
+root.TPSavedBoat={read:()=>Object.fromEntries(Object.entries(form.controls).map(([k,c])=>[k,c.type==='checkbox'?c.checked:c.value])),restore:data=>{for(const [k,c] of Object.entries(form.controls)){if(c.type==='checkbox')c.checked=!!root.TPGuided&&data[k]===true;else c.value=typeof data[k]==='string'?data[k]:'';}return form.render();}};
 root.TPSavedBoat.setKind=value=>{const boat=value==='boat';kind.value=boat?'boat':'standard';native.hidden=boat;host.hidden=!boat;root.dispatchEvent(new CustomEvent('tp-unit-kind-change',{detail:{boat}}));form.reset(false);};
 let changing=false;
 function switchMode(){

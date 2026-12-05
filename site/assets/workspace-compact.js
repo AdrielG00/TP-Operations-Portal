@@ -12,7 +12,7 @@ if(saved&&saved.children.length){const h=saved.querySelector('h2');if(h)h.hidden
 // Keep move number, ZIPs and location fields visible; fold only the actual VCR controls.
 const kind=e('tp-unit-kind'),native=e(ers?'ers-vcr-root':'specialty-unit-root');
 let vfold=null;
-if(kind&&native){const label=kind.closest('label')||kind;const nodes=[];let n=label;while(n){nodes.push(n);if(n===native)break;n=n.nextElementSibling;}if(nodes.includes(native))vfold=fold(nodes,'Unit verification / equipment',true);}
+if(!ers&&kind&&native){const label=kind.closest('label')||kind;const nodes=[];let n=label;while(n){nodes.push(n);if(n===native)break;n=n.nextElementSibling;}if(nodes.includes(native))vfold=fold(nodes,'Unit verification / equipment',true);}
 if(vfold){
  const badge=document.createElement('span');badge.className='tp-fold-status';vfold.querySelector('summary').append(badge);
  let completed=false;
@@ -26,5 +26,5 @@ for(const [id,label] of (ers?[['ers-vcr-note','VCR notes preview'],['ers-oop-not
 // Keep direct links useful even when a target is in a folded panel.
 function reveal(target){if(!target)return;for(let n=target.parentElement;n;n=n.parentElement)if(n.tagName==='DETAILS')n.open=true;}
 document.addEventListener('click',ev=>{const a=ev.target.closest('a[href^="#"]');if(a){const target=e(a.getAttribute('href').slice(1));reveal(target);if(target===vcr&&vfold)vfold.open=true;}});
-document.addEventListener('focusin',ev=>reveal(ev.target));
+document.addEventListener('focusin',ev=>{if(!ev.target.closest('summary'))reveal(ev.target);});
 })(window);

@@ -1,28 +1,164 @@
 (function(root){
 'use strict';
-const host=document.getElementById('tp-saved-moves');if(!host)return;
-const department=document.getElementById('ers-move')?'ers':'specialty',key='tp.portal.saved-moves.v1.'+department;
 const el=id=>document.getElementById(id);
-host.innerHTML='<h2>Saved moves</h2><p>Save drafts on this browser only. Reopening a draft requires fresh verification and payment/approval confirmations. Use the dispatch system as the official record.</p><div class="tp-save-grid"><label>Move number<input id="tp-save-number" maxlength="80" autocomplete="off" placeholder="Enter move number"></label><label>Search saved moves<input id="tp-save-search" autocomplete="off" placeholder="Search by move number"></label><label>Saved drafts<select id="tp-save-list" size="3" aria-label="Saved drafts"></select></label></div><div class="tp-save-actions"><button type="button" id="tp-save-write">Save / update move</button><button type="button" id="tp-save-load">Open selected move</button><button type="button" id="tp-save-delete">Delete selected move</button></div><p id="tp-save-status" role="status" aria-live="polite"></p>';
+const host=el('tp-saved-moves');
+if(!host)return;
+const move=el('ers-move');
+const department=move?'ers':'specialty';
+const key='tp.portal.saved-moves.v1.'+department;
+host.innerHTML='<h2>Saved moves</h2><p>Moves save automatically on this browser after you enter a move number. Reconfirm payment and external approvals after reopening.</p><div class="tp-save-grid"><label>Move number<input id="tp-save-number" maxlength="80" autocomplete="off" placeholder="Enter move number"></label><label>Search saved moves<input id="tp-save-search" autocomplete="off" placeholder="Search by move number"></label><label>Saved drafts<select id="tp-save-list" size="3" aria-label="Saved drafts"></select></label></div><div class="tp-save-actions"><button type="button" id="tp-save-write">Save move now</button><button type="button" id="tp-save-load">Open selected move</button><button type="button" id="tp-save-delete">Delete selected move</button></div><p id="tp-save-status" role="status" aria-live="polite"></p>';
 const number=el('tp-save-number'),search=el('tp-save-search'),list=el('tp-save-list'),status=el('tp-save-status');
-let baseline=null,active='',busy=false;
-const message=s=>status.textContent=s;
-function records(){const raw=localStorage.getItem(key);if(raw===null)return [];const data=JSON.parse(raw);if(!Array.isArray(data)||data.some(x=>!x||x.version!==1||typeof x.id!=='string'||!x.snapshot))throw Error('Saved drafts could not be read. Existing storage was not overwritten.');return data;}
-function persist(a){localStorage.setItem(key,JSON.stringify(a));}
-function snapshot(){return {number:number.value.trim(),kind:el('tp-unit-kind').value,native:root.TPSavedNative.read(),boat:root.TPSavedBoat.read(),workspace:root.TPSavedWorkspace.read()};}
-function signature(){try{return JSON.stringify(snapshot());}catch{return null;}}
-function dirty(){const s=signature();return baseline!==null&&s!==null&&s!==baseline;}
-function confirmDiscard(){return !dirty()||root.confirm('This move has unsaved changes. Continue without saving?');}
-function refresh(selected=''){const q=search.value.trim().toLowerCase();list.replaceChildren();try{const all=records();for(const r of all.filter(x=>x.id.toLowerCase().includes(q)).sort((a,b)=>b.updated.localeCompare(a.updated))){const opt=document.createElement('option');opt.value=r.id;opt.textContent=r.id+' | '+new Date(r.updated).toLocaleString();list.append(opt);}if([...list.options].some(o=>o.value===selected))list.value=selected;else list.selectedIndex=-1;}catch(e){message(e.message);}el('tp-save-load').disabled=busy||!list.value;el('tp-save-delete').disabled=busy||!list.value;el('tp-save-write').disabled=busy;}
-function syncNumber(source){if(department==='ers'){const m=el('ers-move');if(source===m)number.value=m.value;else if(m.value!==number.value){m.value=number.value;m.dispatchEvent(new Event('change',{bubbles:true}));}}}
-number.addEventListener('input',()=>syncNumber(number));if(department==='ers')el('ers-move').addEventListener('input',e=>syncNumber(e.target));
-search.addEventListener('input',()=>refresh(list.value));list.addEventListener('change',()=>{el('tp-save-load').disabled=busy||!list.value;el('tp-save-delete').disabled=busy||!list.value;});
-function guard(fn){return async()=>{if(busy)return;try{await fn();}catch(e){message('Unable to complete: '+e.message);}};}
-el('tp-save-write').addEventListener('click',guard(()=>{const id=number.value.trim();if(!id){message('Enter a move number before saving.');number.focus();return;}const all=records(),existing=all.findIndex(x=>x.id===id);if(existing>=0&&active!==id&&!root.confirm('Replace the saved draft for move '+id+'?'))return;number.value=id;syncNumber(number);const record={version:1,id,updated:new Date().toISOString(),snapshot:snapshot()};if(existing>=0)all[existing]=record;else all.push(record);persist(all);active=id;baseline=signature();search.value='';refresh(id);message('Saved move '+id+' on this browser.');}));
-el('tp-save-load').addEventListener('click',guard(async()=>{const id=list.value;if(!id||!confirmDiscard())return;const record=records().find(x=>x.id===id);if(!record)throw Error('Draft no longer exists.');const s=record.snapshot;if(!s.native||!s.boat||!s.workspace||!['standard','boat'].includes(s.kind))throw Error('Invalid draft.');busy=true;refresh(id);try{root.TPSavedWorkspace.prepare?.();root.TPSavedBoat.setKind(s.kind);await Promise.race([root.TPSavedNative.restore(s.native),new Promise((_,reject)=>setTimeout(()=>reject(Error('VCR restore timed out. Reopen the page and try again.')),5000))]);if(s.kind==='boat')root.TPSavedBoat.restore(s.boat);root.TPSavedWorkspace.restore(s.workspace);number.value=id;syncNumber(number);active=id;baseline=signature();message('Opened move '+id+'. Reconfirm VCR safety checks, vendor selection, coverage, payments and approvals as applicable.');}finally{busy=false;refresh(id);}}));
-el('tp-save-delete').addEventListener('click',guard(()=>{const id=list.value;if(!id||!root.confirm('Delete saved draft '+id+' from this browser?'))return;persist(records().filter(x=>x.id!==id));if(active===id){active='';baseline='';}refresh();message('Deleted saved draft '+id+'. The current workspace has not been cleared.');}));
-root.TPSavedMoves={canReset:()=>{if(busy)return false;if(!confirmDiscard())return false;active='';number.value='';baseline=null;setTimeout(()=>{baseline=signature();message('New move. Enter a move number to save.');},100);return true;}};
-root.addEventListener('beforeunload',ev=>{if(dirty()){ev.preventDefault();ev.returnValue='';}});
-function init(){if(!root.TPSavedNative||!root.TPSavedBoat||!root.TPSavedWorkspace){setTimeout(init,50);return;}if(department==='ers')syncNumber(el('ers-move'));baseline=signature();refresh();}
-init();
+const numberInput=move||number;
+if(move)number.closest('label').hidden=true;
+let baseline=null,active='',deleted='',busy=false,timer;
+const message=value=>{status.textContent=value;};
+function records(){
+  const raw=localStorage.getItem(key);
+  if(raw===null)return [];
+  const items=JSON.parse(raw);
+  if(!Array.isArray(items)||items.some(item=>!item||item.version!==1||typeof item.id!=='string'||!item.snapshot)){
+    throw Error('Saved moves could not be read. Existing storage was not overwritten.');
+  }
+  return items;
+}
+function snapshot(){
+  return {
+    number:numberInput.value.trim(),kind:el('tp-unit-kind').value,
+    native:root.TPSavedNative.read(),boat:root.TPSavedBoat.read(),
+    workspace:root.TPSavedWorkspace.read(),stage:root.TPGuided?.stage()??0
+  };
+}
+function refresh(selected=list.value){
+  const query=search.value.trim().toLowerCase();
+  list.replaceChildren();
+  for(const record of records().filter(item=>item.id.toLowerCase().includes(query)).sort((a,b)=>String(b.updated).localeCompare(String(a.updated)))){
+    const option=document.createElement('option');
+    option.value=record.id;
+    option.textContent=record.id+' | '+new Date(record.updated).toLocaleString();
+    list.append(option);
+  }
+  list.value=selected;
+  updateButtons();
+}
+function updateButtons(){
+  el('tp-save-load').disabled=busy||!list.value;
+  el('tp-save-delete').disabled=busy||!list.value;
+  el('tp-save-write').disabled=busy;
+}
+function save(explicit=false){
+  clearTimeout(timer);
+  if(busy||!root.TPSavedNative||!root.TPSavedBoat||!root.TPSavedWorkspace)return;
+  const data=snapshot(),id=data.number;
+  if(!id){
+    if(explicit){message('Enter a move number before saving.');numberInput.focus();}
+    return;
+  }
+  if(id===deleted&&!explicit)return;
+  const signature=JSON.stringify(data);
+  if(signature===baseline&&!explicit)return;
+  const items=records();
+  const index=items.findIndex(item=>item.id===id);
+  if(index>=0&&active!==id){
+    if(!explicit){message('Move '+id+' already exists. Open it from Saved moves to resume.');return;}
+    if(!root.confirm('Replace the saved draft for move '+id+'?'))return;
+  }
+  const record={version:1,id,updated:new Date().toISOString(),snapshot:data};
+  if(index>=0)items[index]=record;
+  else items.push(record);
+  localStorage.setItem(key,JSON.stringify(items));
+  active=id;
+  deleted='';
+  baseline=signature;
+  refresh(list.value||id);
+  message('Saved move '+id+' on this browser.');
+}
+function guarded(action){
+  return async()=>{
+    try{await action();}
+    catch(error){message('Unable to complete: '+error.message);}
+  };
+}
+const auto=guarded(()=>save());
+function schedule(){
+  if(busy)return;
+  clearTimeout(timer);
+  timer=setTimeout(auto,200);
+}
+let oldNumber='';
+function numberEdited(){
+  const id=numberInput.value.trim();
+  if(oldNumber!==id&&id!==active)active='';
+  oldNumber=id;
+  schedule();
+}
+numberInput.addEventListener('input',numberEdited);
+numberInput.addEventListener('change',auto);
+for(const event of ['input','change']){
+  document.addEventListener(event,ev=>{if(ev.target!==numberInput&&!host.contains(ev.target))schedule();});
+}
+for(const event of ['tp-ers-unit','tp-specialty-unit','tp-unit-kind-change','tp-workflow-stage'])root.addEventListener(event,schedule);
+document.addEventListener('click',ev=>{if(ev.target.closest('#tp-accident button, a[href="#tp-accident"]'))schedule();});
+search.addEventListener('input',guarded(()=>refresh()));
+list.addEventListener('change',updateButtons);
+el('tp-save-write').addEventListener('click',guarded(()=>save(true)));
+el('tp-save-load').addEventListener('click',guarded(async()=>{
+  const id=list.value;
+  if(!id||busy)return;
+  save();
+  const record=records().find(item=>item.id===id);
+  if(!record)throw Error('Draft no longer exists.');
+  const data=record.snapshot;
+  if(!data.native||!data.boat||!data.workspace||!['standard','boat'].includes(data.kind))throw Error('Invalid draft.');
+  busy=true;
+  updateButtons();
+  try{
+    root.TPSavedWorkspace.prepare?.();
+    root.TPSavedBoat.setKind(data.kind);
+    await Promise.race([
+      root.TPSavedNative.restore(data.native),
+      new Promise((_,reject)=>setTimeout(()=>reject(Error('VCR restore timed out. Reopen the page and try again.')),5000))
+    ]);
+    if(data.kind==='boat')root.TPSavedBoat.restore(data.boat);
+    root.TPSavedWorkspace.restore(data.workspace);
+    numberInput.value=id;
+    oldNumber=id;
+    active=id;
+    deleted='';
+    root.dispatchEvent(new CustomEvent('tp-move-opened',{detail:{stage:data.stage}}));
+    baseline=JSON.stringify(snapshot());
+    message('Opened move '+id+'. Reconfirm payment and external approvals as applicable.');
+  }finally{
+    busy=false;
+    refresh(id);
+  }
+}));
+el('tp-save-delete').addEventListener('click',guarded(()=>{
+  const id=list.value;
+  if(!id||busy||!root.confirm('Delete saved draft '+id+' from this browser?'))return;
+  localStorage.setItem(key,JSON.stringify(records().filter(item=>item.id!==id)));
+  if(numberInput.value.trim()===id){deleted=id;active='';baseline=null;}
+  refresh('');
+  message('Deleted saved move '+id+'.');
+}));
+root.TPSavedMoves={canReset:()=>{
+  if(busy)return false;
+  try{save();}
+  catch(error){message('Unable to save before starting a new move: '+error.message);return false;}
+  active='';
+  oldNumber='';
+  deleted='';
+  numberInput.value='';
+  baseline=null;
+  message('New move. Enter a move number to save automatically.');
+  return true;
+}};
+root.addEventListener('pagehide',auto);
+root.addEventListener('storage',ev=>{
+  if(ev.key!==key)return;
+  guarded(()=>{
+    if(active&&!records().some(item=>item.id===active)){deleted=active;active='';}
+    refresh();
+  })();
+});
+guarded(()=>refresh())();
 })(window);
