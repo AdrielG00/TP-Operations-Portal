@@ -79,11 +79,9 @@ const links=titles.map((title,index)=>{
   progress.append(item);
   return button;
 });
-const controls=screens.map((screen,index)=>{
+screens.forEach((screen,index)=>{
   const actions=document.createElement('div');
   actions.className='tp-guided-actions';
-  const status=document.createElement('p');
-  status.setAttribute('role','status');
   if(index>0){
     const back=document.createElement('button');
     back.type='button';
@@ -95,28 +93,21 @@ const controls=screens.map((screen,index)=>{
     const next=document.createElement('button');
     next.type='button';
     next.textContent='Next';
-    next.addEventListener('click',()=>{
-      const blocked=ers&&index===1?root.TPERS.sourcingBlock():ers&&index===2?root.TPERS.coverageBlock():'';
-      if(blocked){status.textContent=index===2?'Complete before dispatch: '+blocked+'.':blocked;return;}
-      show(index+1,true);
-    });
+    next.addEventListener('click',()=>show(index+1,true));
     actions.append(next);
   }
-  actions.append(status);
   screen.append(actions);
-  return status;
 });
 function show(index,focus=false){
   current=index;
   if(!ers)e('quote-builder').hidden=index===0;
   screens.forEach((screen,i)=>{
     screen.hidden=i!==index;
-    links[i].disabled=i>index;
     if(i===index)links[i].setAttribute('aria-current','step');
     else links[i].removeAttribute('aria-current');
-    controls[i].textContent='';
   });
   if(focus){
+    e(ers?'ers-copy-status':'sq-copy-status').textContent='';
     const heading=screens[index].querySelector('h2');
     heading.tabIndex=-1;
     heading.focus({preventScroll:true});
@@ -124,11 +115,9 @@ function show(index,focus=false){
     root.dispatchEvent(new Event('tp-workflow-stage'));
   }
 }
-root.TPGuided={stage:()=>current};
+root.TPGuided={stage:()=>current,show:index=>show(index,true)};
 root.addEventListener('tp-move-opened',ev=>{
-  let index=Math.min(Math.max(Number(ev.detail.stage)||0,0),screens.length-1);
-  // Reopened dispatch drafts must pass the live payment / approval gates again.
-  if(ers&&index>=2)index=root.TPERS.sourcingBlock()?1:2;
+  const index=Math.min(Math.max(Math.trunc(Number(ev.detail.stage))||0,0),screens.length-1);
   show(index,true);
 });
 for(const event of ['tp-ers-reset','tp-specialty-reset'])root.addEventListener(event,()=>show(0));

@@ -1,7 +1,7 @@
 .tp-guided-stage[hidden] { display: none !important; }
 .tp-guided-nav { margin: 16px 0; scroll-margin-top: 175px; }
 .tp-guided-nav ol { display: flex; gap: 8px; flex-wrap: wrap; list-style: none; padding: 0; }
-.tp-guided-nav button[aria-current="step"] { background: #173b60; color: #fff; }
+.tp-guided-nav button[aria-current="step"] { background: #fff; color: #173b60; box-shadow: inset 0 0 0 2px #173b60; }
 .tp-guided-nav button:disabled { opacity: .65; cursor: default; }
 .tp-guided-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 16px 0; }
 .tp-guided-actions p { margin: 0; }
@@ -26,3 +26,6 @@
 .tp-dispatch-reminders ul { margin: 0; padding-left: 22px; line-height: 1.6; }
 #sq-npa-warning { color: #b3261e; }
 .sq-metrics dd { margin: 4px 0 0; font-weight: 700; }
+
+#ers-dispatch-requirements { margin: 8px 0 16px; padding-left: 22px; }
+.ers-workspace button.tp-stage-link { background: transparent; color: #173755; padding: 2px; text-decoration: underline; text-align: left; }
