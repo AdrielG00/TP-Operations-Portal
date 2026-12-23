@@ -1,0 +1,313 @@
+name: PL Step 2 and Consistent Portal Navigation
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add standalone PL Step 2 and standardize sidebars
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          from urllib.parse import urlsplit
+          import base64, posixpath, re, subprocess, tempfile
+
+          site = Path("site")
+          new_page = site / "pl-step2.html"
+          new_bytes = base64.b64decode("""
+          PCFkb2N0eXBlIGh0bWw+CjxodG1sIGxhbmc9ImVuIj4KPGhlYWQ+CjxtZXRhIGNoYXJzZXQ9InV0Zi04Ij48bWV0YSBuYW1lPSJ2
+          aWV3cG9ydCIgY29udGVudD0id2lkdGg9ZGV2aWNlLXdpZHRoLGluaXRpYWwtc2NhbGU9MSI+Cjx0aXRsZT5QTCBTdGVwIDIgfCBU
+          cmFuc2l0IFByb3M8L3RpdGxlPgo8bGluayByZWw9InN0eWxlc2hlZXQiIGhyZWY9ImFzc2V0cy9wb3J0YWwuY3NzIj4KPHN0eWxl
+          Pgo6cm9vdHtjb2xvci1zY2hlbWU6bGlnaHQ7LS1uYXY6IzE3M2I1MjstLWJsdWU6IzE3NDg2MzstLWluazojMTcyZjQyOy0tbXV0
+          ZWQ6IzUyNmE3YTstLWxpbmU6I2RjZTNlOTstLWJnOiNmNGY3Zjl9Kntib3gtc2l6aW5nOmJvcmRlci1ib3h9Ym9keXttYXJnaW46
+          MDtiYWNrZ3JvdW5kOnZhcigtLWJnKTtjb2xvcjp2YXIoLS1pbmspO2ZvbnQ6MTVweC8xLjQ1IHN5c3RlbS11aSwtYXBwbGUtc3lz
+          dGVtLEJsaW5rTWFjU3lzdGVtRm9udCwiU2Vnb2UgVUkiLHNhbnMtc2VyaWZ9LnBsLXN0ZXAye21heC13aWR0aDoxMjQwcHg7bWFy
+          Z2luOmF1dG87cGFkZGluZzowfWgxe21hcmdpbjowIDAgNXB4O2ZvbnQtc2l6ZTozMHB4fWgye2ZvbnQtc2l6ZToxOHB4O21hcmdp
+          bjowIDAgMTRweH1we21hcmdpbjowIDAgMThweDtjb2xvcjp2YXIoLS1tdXRlZCl9LmxheW91dHtkaXNwbGF5OmdyaWQ7Z3JpZC10
+          ZW1wbGF0ZS1jb2x1bW5zOm1pbm1heCgwLDEuMzVmcikgbWlubWF4KDAsMWZyKTtnYXA6MThweDthbGlnbi1pdGVtczpzdGFydH0u
+          cGFuZWx7Ym9yZGVyOjFweCBzb2xpZCB2YXIoLS1saW5lKTtiYWNrZ3JvdW5kOiNmZmY7Ym9yZGVyLXJhZGl1czoxMnB4O3BhZGRp
+          bmc6MjBweDttaW4td2lkdGg6MH0uZ3JpZHtkaXNwbGF5OmdyaWQ7Z3JpZC10ZW1wbGF0ZS1jb2x1bW5zOnJlcGVhdCgyLG1pbm1h
+          eCgwLDFmcikpO2dhcDoxNHB4IDE2cHh9LndpZGV7Z3JpZC1jb2x1bW46MS8tMX1sYWJlbHtkaXNwbGF5OmJsb2NrO2ZvbnQtd2Vp
+          Z2h0OjYwMDtmb250LXNpemU6MTNweH1pbnB1dCxzZWxlY3QsdGV4dGFyZWF7ZGlzcGxheTpibG9jazt3aWR0aDoxMDAlO21hcmdp
+          bi10b3A6NXB4O2JvcmRlcjoxcHggc29saWQgI2JhYzhkMjtib3JkZXItcmFkaXVzOjdweDttaW4taGVpZ2h0OjQwcHg7cGFkZGlu
+          Zzo4cHggMTBweDtjb2xvcjp2YXIoLS1pbmspO2JhY2tncm91bmQ6d2hpdGU7Zm9udC1mYW1pbHk6aW5oZXJpdDtmb250LXNpemU6
+          MTRweDtsaW5lLWhlaWdodDoxLjR9dGV4dGFyZWF7cmVzaXplOnZlcnRpY2FsfWlucHV0OmZvY3VzLHNlbGVjdDpmb2N1cyx0ZXh0
+          YXJlYTpmb2N1cyxidXR0b246Zm9jdXMtdmlzaWJsZXtvdXRsaW5lOjJweCBzb2xpZCAjM2U4NGE5O291dGxpbmUtb2Zmc2V0OjJw
+          eH0uZGl2aWRlcntncmlkLWNvbHVtbjoxLy0xO2JvcmRlci10b3A6MXB4IHNvbGlkIHZhcigtLWxpbmUpO3BhZGRpbmctdG9wOjE0
+          cHg7Zm9udC13ZWlnaHQ6NzAwO2NvbG9yOnZhcigtLWJsdWUpfVtoaWRkZW5de2Rpc3BsYXk6bm9uZSFpbXBvcnRhbnR9Lm91dHB1
+          dHtwb3NpdGlvbjpzdGlja3k7dG9wOmNhbGModmFyKC0tdHAtdG9wKSArIDE2cHgpfSNub3Rle21pbi1oZWlnaHQ6NDcwcHg7Zm9u
+          dDoxM3B4LzEuNTUgdWktbW9ub3NwYWNlLFNGTW9uby1SZWd1bGFyLENvbnNvbGFzLG1vbm9zcGFjZTtiYWNrZ3JvdW5kOiNmN2Y5
+          ZmI7d2hpdGUtc3BhY2U6cHJlLXdyYXB9YnV0dG9ue2N1cnNvcjpwb2ludGVyO2JhY2tncm91bmQ6dmFyKC0tYmx1ZSk7Y29sb3I6
+          d2hpdGU7Ym9yZGVyOjA7Ym9yZGVyLXJhZGl1czo3cHg7cGFkZGluZzoxMXB4IDE2cHg7Zm9udC13ZWlnaHQ6NjUwO2ZvbnQtc2l6
+          ZToxNHB4fWJ1dHRvbi5zZWNvbmRhcnl7YmFja2dyb3VuZDojZmZmO2NvbG9yOnZhcigtLWJsdWUpO2JvcmRlcjoxcHggc29saWQg
+          I2JhYzhkMn1idXR0b246ZGlzYWJsZWR7Y3Vyc29yOm5vdC1hbGxvd2VkO29wYWNpdHk6LjQ1fS5hY3Rpb25ze2Rpc3BsYXk6Zmxl
+          eDtmbGV4LXdyYXA6d3JhcDtnYXA6MTBweDttYXJnaW4tdG9wOjE0cHh9LnN0YXR1c3tmb250LXNpemU6MTNweDttYXJnaW46MCAw
+          IDEycHg7Zm9udC13ZWlnaHQ6NjAwO2NvbG9yOnZhcigtLW11dGVkKX0uc3RhdHVzLnJlYWR5e2NvbG9yOiMxODc0NDd9LnN0YXR1
+          cy5ob2xke2NvbG9yOiM5YjQ3MGF9I2ZlZWRiYWNre21pbi1oZWlnaHQ6MjBweDttYXJnaW46OHB4IDAgMDtmb250LXNpemU6MTNw
+          eH1AbWVkaWEobWF4LXdpZHRoOjg1MHB4KXsubGF5b3V0e2dyaWQtdGVtcGxhdGUtY29sdW1uczoxZnJ9Lm91dHB1dHtwb3NpdGlv
+          bjpzdGF0aWN9fUBtZWRpYShtYXgtd2lkdGg6NDgwcHgpey5wbC1zdGVwMntwYWRkaW5nOjB9LnBhbmVse3BhZGRpbmc6MTRweH0u
+          Z3JpZHtncmlkLXRlbXBsYXRlLWNvbHVtbnM6MWZyfX0KPC9zdHlsZT4KPC9oZWFkPgo8Ym9keSBjbGFzcz0idHAtcG9ydGFsIHRw
+          LWhvbWUiPgo8ZGl2IGNsYXNzPSJ0cC1jaHJvbWUiPjxoZWFkZXIgY2xhc3M9InRwLXRvcGJhciI+PGEgY2xhc3M9InRwLWJyYW5k
+          IiBocmVmPSJpbmRleC5odG1sIj48aW1nIHNyYz0ibGVnYWN5L3VpL3RyYW5zaXQtcHJvcy1sb2dvLnBuZyIgYWx0PSIiPjxzcGFu
+          PlRSQU5TSVQgUFJPUzxzbWFsbD5PcGVyYXRpb25zIHBvcnRhbDwvc21hbGw+PC9zcGFuPjwvYT48c3BhbiBjbGFzcz0idHAtYnJl
+          YWRjcnVtYiI+T3BlcmF0aW9ucyAvIFNwZWNpYWx0eSAvIFBMIFN0ZXAgMjwvc3Bhbj48L2hlYWRlcj48bmF2IGNsYXNzPSJ0cC1z
+          aWRlYmFyIiBhcmlhLWxhYmVsPSJQb3J0YWwgbmF2aWdhdGlvbiI+CjxkaXYgY2xhc3M9InRwLWdyb3VwIj5Xb3Jrc3BhY2VzPC9k
+          aXY+CjxhIGhyZWY9ImluZGV4Lmh0bWwiPkRhc2hib2FyZDwvYT4KPGEgaHJlZj0iZXJzLmh0bWwiPkVSUyBXb3Jrc3BhY2U8L2E+
+          CjxhIGhyZWY9InNwZWNpYWx0eS5odG1sIj5TcGVjaWFsdHkgV29ya3NwYWNlPC9hPgo8ZGl2IGNsYXNzPSJ0cC1ncm91cCI+U3Rh
+          bmRhbG9uZSBUb29sczwvZGl2Pgo8YSBocmVmPSJlcnMuaHRtbCN0cC1hY2NpZGVudCI+QWNjaWRlbnQgUmVzcG9uc2U8L2E+Cjxh
+          IGhyZWY9Im1hbnVhbC1wcmljaW5nLmh0bWwiPk1hbnVhbCBQcmljaW5nIENhbGN1bGF0b3I8L2E+CjxhIGhyZWY9InBsLXN0ZXAy
+          Lmh0bWwiIGFyaWEtY3VycmVudD0icGFnZSI+UEwgU3RlcCAyPC9hPgo8YSBocmVmPSJzcGVjaWFsdHktZGlzY2xhaW1lci5odG1s
+          Ij5EaXNwYXRjaCBEaXNjbGFpbWVyPC9hPgo8YSBocmVmPSJjaGVhdC9pbmRleC5odG1sIj5WQ1I8L2E+CjxhIGhyZWY9ImxlZ2Fj
+          eS9zcGMuaHRtbCI+U3BlY2lhbHR5IFJlc291cmNlczwvYT4KPGRpdiBjbGFzcz0idHAtZ3JvdXAiPkNvbW11bmljYXRpb248L2Rp
+          dj4KPGEgaHJlZj0ibGVnYWN5L2VtYWlsLmh0bWwiPkVtYWlsIFVwZGF0ZXM8L2E+CjxhIGhyZWY9ImxlZ2FjeS9lbWFpbC1ycXN0
+          Lmh0bWwiPkVSUyBUZW1wbGF0ZXM8L2E+CjxhIGhyZWY9ImxlZ2FjeS9pbnF1aXJpZXMuaHRtbCI+SW5xdWlyaWVzPC9hPgo8ZGl2
+          IGNsYXNzPSJ0cC1ncm91cCI+UmVzb3VyY2VzPC9kaXY+CjxhIGhyZWY9ImxlZ2FjeS9jbGllbnRzLmh0bWwiPkNsaWVudCBTT1Bz
+          PC9hPgo8YSBocmVmPSJsZWdhY3kvY2FsbC1hc3Npc3RhbmNlLmh0bWwiPkNhbGwgQXNzaXN0YW5jZTwvYT4KPGEgaHJlZj0ibGVn
+          YWN5L2Rpc3BhdGNoLWFzc2lzdGFuY2UuaHRtbCI+RGlzcGF0Y2ggQXNzaXN0YW5jZTwvYT4KPGEgaHJlZj0ibGVnYWN5L2hlbHAu
+          aHRtbCI+RkFRIC8gQ29tbW9uIElzc3VlczwvYT4KPGEgaHJlZj0ibGVnYWN5L2Vyc2RpcmVjdG9yeS5odG1sIj5FUlMgRGlyZWN0
+          b3J5PC9hPgo8L25hdj48L2Rpdj4KPG1haW4gY2xhc3M9InRwLWRhc2hib2FyZCBwbC1zdGVwMiI+CjxoMT5QTCBTdGVwIDI8L2gx
+          Pgo8cD5Db21wbGV0ZSB0aGUgcGlja3VwIHZlcmlmaWNhdGlvbiBjYWxsIGFmdGVyIHRoZSBjbGllbnQgYXBwcm92ZXMgdGhlIHNw
+          ZWNpYWx0eSBtb3ZlLiBDb3B5IHRoZSBnZW5lcmF0ZWQgbm90ZSBpbnRvIHRoZSBtb3ZlLjwvcD4KPGRpdiBjbGFzcz0ibGF5b3V0
+          Ij4KPGZvcm0gaWQ9ImZvcm0iIGNsYXNzPSJwYW5lbCIgYXV0b2NvbXBsZXRlPSJvZmYiPgo8aDI+UGlja3VwIHZlcmlmaWNhdGlv
+          bjwvaDI+CjxkaXYgY2xhc3M9ImdyaWQiPgo8bGFiZWwgY2xhc3M9IndpZGUiPkNhbGwgb3V0Y29tZTxzZWxlY3QgaWQ9Im91dGNv
+          bWUiPjxvcHRpb24gdmFsdWU9ImFuc3dlcmVkIj5TcG9rZSB0byBwaWNrdXAgbG9jYXRpb248L29wdGlvbj48b3B0aW9uIHZhbHVl
+          PSJuby1hbnN3ZXIiPk5vIGFuc3dlcjwvb3B0aW9uPjwvc2VsZWN0PjwvbGFiZWw+CjxkaXYgaWQ9ImF0dGVtcHRGaWVsZHMiIGNs
+          YXNzPSJ3aWRlIGdyaWQiIGhpZGRlbj4KPGxhYmVsPkF0dGVtcHQgZGF0ZS90aW1lPGlucHV0IGlkPSJhdHRlbXB0IiB0eXBlPSJk
+          YXRldGltZS1sb2NhbCI+PC9sYWJlbD4KPGxhYmVsPkF0dGVtcHQgZGV0YWlsczxpbnB1dCBpZD0iYXR0ZW1wdERldGFpbHMiIHBs
+          YWNlaG9sZGVyPSJlLmcuIE5vIGFuc3dlcjsgbGVmdCB2b2ljZW1haWwiPjwvbGFiZWw+CjwvZGl2Pgo8ZGl2IGlkPSJxdWVzdGlv
+          bnMiIGNsYXNzPSJncmlkIHdpZGUiPgo8bGFiZWwgY2xhc3M9IndpZGUiPlVuaXQgdHlwZTxzZWxlY3QgaWQ9InVuaXQiPjxvcHRp
+          b24gdmFsdWU9IiI+U2VsZWN0IHVuaXQgdHlwZTwvb3B0aW9uPjxvcHRpb24gdmFsdWU9Im90aGVyIj5PdGhlciB2ZWhpY2xlIC8g
+          dW5pdDwvb3B0aW9uPjxvcHRpb24gdmFsdWU9Im1vdG9yaG9tZSI+TW90b3Job21lPC9vcHRpb24+PG9wdGlvbiB2YWx1ZT0idHJh
+          aWxlciI+VHJhdmVsIHRyYWlsZXI8L29wdGlvbj48L3NlbGVjdD48L2xhYmVsPgo8ZGl2IGlkPSJmaWVsZEdyaWQiIGNsYXNzPSJ3
+          aWRlIGdyaWQiPjwvZGl2Pgo8L2Rpdj4KPC9kaXY+CjxkaXYgY2xhc3M9ImFjdGlvbnMiPjxidXR0b24gdHlwZT0icmVzZXQiIGNs
+          YXNzPSJzZWNvbmRhcnkiPlJlc2V0IGZvcm08L2J1dHRvbj48L2Rpdj4KPC9mb3JtPgo8c2VjdGlvbiBjbGFzcz0icGFuZWwgb3V0
+          cHV0IiBhcmlhLWxhYmVsPSJHZW5lcmF0ZWQgbW92ZSBub3RlIj4KPGgyPk1vdmUgbm90ZTwvaDI+CjxkaXYgaWQ9InN0YXR1cyIg
+          Y2xhc3M9InN0YXR1cyIgcm9sZT0ic3RhdHVzIiBhcmlhLWxpdmU9InBvbGl0ZSI+PC9kaXY+Cjx0ZXh0YXJlYSBpZD0ibm90ZSIg
+          cmVhZG9ubHkgYXJpYS1sYWJlbD0iR2VuZXJhdGVkIFBMIFN0ZXAgMiBtb3ZlIG5vdGUiPjwvdGV4dGFyZWE+CjxkaXYgY2xhc3M9
+          ImFjdGlvbnMiPjxidXR0b24gaWQ9ImNvcHkiIHR5cGU9ImJ1dHRvbiIgZGlzYWJsZWQ+Q29weSBtb3ZlIG5vdGU8L2J1dHRvbj48
+          L2Rpdj4KPHAgaWQ9ImZlZWRiYWNrIiByb2xlPSJzdGF0dXMiIGFyaWEtbGl2ZT0icG9saXRlIj48L3A+Cjwvc2VjdGlvbj4KPC9k
+          aXY+CjwvbWFpbj4KPHNjcmlwdD4KJ3VzZSBzdHJpY3QnOwpjb25zdCAkPWlkPT5kb2N1bWVudC5nZXRFbGVtZW50QnlJZChpZCks
+          dmFsdWU9aWQ9PiQoaWQpLnZhbHVlLnRyaW0oKTsKY29uc3QgZmllbGRzPVsKWydjb250YWN0JywnU3Bva2UgVG86JywndGV4dCcs
+          J05hbWUgb2YgcGVyc29uIGNvbnRhY3RlZCcsdHJ1ZV0sClsnYWRkcmVzcycsJ1BpY2t1cCBBZGRyZXNzIFZlcmlmaWVkPycsJ3lu
+          J10sClsncmVhZHknLCdVbml0IGlzIHJlYWR5PycsJ3luJ10sClsnYmFsYW5jZScsJ05vIGJhbGFuY2UgZHVlPycsJ3luJ10sClsn
+          aG91cnMnLCdIb3VycyBvZiBPcGVyYXRpb24/JywndGV4dCcsJ2UuZy4gTW9u4oCTRnJpIDggQU3igJM1IFBNJ10sClsnYWhlYWQn
+          LCdDYWxsIGFoZWFkIG5lZWRlZD8nLCd5biddLApbJ2tleXMnLCdIYXMgS2V5cz8nLCd5biddLApbJ2tleWxvYycsJ0FyZSBrZXlz
+          IGluIHRoZSB1bml0IG9yIGluIHRoZSBvZmZpY2U/Jywnc2VsZWN0JyxbJ0luIHRoZSB1bml0JywnSW4gdGhlIG9mZmljZScsJ090
+          aGVyIGxvY2F0aW9uJywnVW5rbm93biddXSwKWydvcGVyYWJsZScsJ09wZXJhYmxlPycsJ3luJ10sClsndGlyZXMnLCdUaXJlcyBh
+          cmUgdXAgYW5kIGhvbGRpbmcgYWlyPycsJ3luJ10sClsnYXhsZXMnLCdBeGxlcyBhcmUgcm9sbGluZyBmcmVlbHk/JywneW4nXSwK
+          WydkYW1hZ2UnLCdMaXN0ZWQgRGFtYWdlcyB2ZXJpZmllZD8nLCd5biddLApbJ2FjY2VzcycsJ0lzIHRoZSB1bml0IGFjY2Vzc2li
+          bGUgd2l0aCBIRCBlcXVpcG1lbnQgb3Igd2lsbCBhbnkgd2luY2hpbmcgYmUgbmVlZGVkPycsJ3RleHQnLCdEZXNjcmliZSBhY2Nl
+          c3NpYmlsaXR5IGFuZCB3aW5jaGluZyBuZWVkcycsdHJ1ZV0sClsnc2hhZnQnLCdEcml2ZXNoYWZ0IGNvbm5lY3RlZD8nLCd5bidd
+          LApbJ2luc3RydWN0aW9ucycsJ0FueSBzcGVjaWFsIGluc3RydWN0aW9ucyBmb3IgcGlja3VwPycsJ3RleHRhcmVhJywnRW50ZXIg
+          aW5zdHJ1Y3Rpb25zIG9yIE5vbmUnLHRydWVdLApbJ3NsaWRlcycsJ0FyZSB0aGUgc2xpZGVzIGluPycsJ3luJ10sClsnaGl0Y2gn
+          LCdDb25maXJtIEhpdGNoIFR5cGU6Jywnc2VsZWN0JyxbJ0JhbGwgSGl0Y2gnLCdGaWZ0aCBXaGVlbCcsJ0dvb3NlbmVjaycsJ1Bp
+          bnRsZScsJ090aGVyJywnVW5rbm93biddXSwKWydiYWxsJywnQmFsbCBIaXRjaCBTaXplPycsJ3RleHQnLCdlLmcuIDItNS8xNiBp
+          biddCl07CmZvcihjb25zdCBbaWQsbGFiZWwsa2luZCxvcHRzLHdpZGVdIG9mIGZpZWxkcyl7CiBpZihpZD09PSdzbGlkZXMnKXtj
+          b25zdCBkPWRvY3VtZW50LmNyZWF0ZUVsZW1lbnQoJ2RpdicpO2QuY2xhc3NOYW1lPSdkaXZpZGVyJztkLmlkPSdydkhlYWRlcic7
+          ZC50ZXh0Q29udGVudD0nTW90b3Job21lcyAvIFRyYXZlbCBUcmFpbGVycyc7JCgnZmllbGRHcmlkJykuYXBwZW5kKGQpO30KIGNv
+          bnN0IHdyYXA9ZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgnbGFiZWwnKTt3cmFwLmlkPSdyb3ctJytpZDtpZih3aWRlKXdyYXAuY2xh
+          c3NOYW1lPSd3aWRlJzt3cmFwLnRleHRDb250ZW50PWxhYmVsOwogY29uc3QgZWw9ZG9jdW1lbnQuY3JlYXRlRWxlbWVudChraW5k
+          PT09J3luJ3x8a2luZD09PSdzZWxlY3QnPydzZWxlY3QnOmtpbmQ9PT0ndGV4dGFyZWEnPyd0ZXh0YXJlYSc6J2lucHV0Jyk7ZWwu
+          aWQ9aWQ7CiBpZihlbC50YWdOYW1lPT09J1NFTEVDVCcpe2NvbnN0IGxpc3Q9a2luZD09PSd5bic/WydZZXMnLCdObycsJ04vQScs
+          J1Vua25vd24nXTpvcHRzO2Zvcihjb25zdCBjaG9pY2Ugb2YgWycnLC4uLmxpc3RdKXtjb25zdCBvcHRpb249ZG9jdW1lbnQuY3Jl
+          YXRlRWxlbWVudCgnb3B0aW9uJyk7b3B0aW9uLnZhbHVlPWNob2ljZTtvcHRpb24udGV4dENvbnRlbnQ9Y2hvaWNlfHwnU2VsZWN0
+          JztlbC5hcHBlbmQob3B0aW9uKTt9fQogZWxzZXtlbC5wbGFjZWhvbGRlcj1vcHRzfHwnJztpZihraW5kPT09J3RleHRhcmVhJyll
+          bC5yb3dzPTI7fQogd3JhcC5hcHBlbmQoZWwpOyQoJ2ZpZWxkR3JpZCcpLmFwcGVuZCh3cmFwKTsKfQpmdW5jdGlvbiBhY3RpdmUo
+          aWQpewogY29uc3QgdW5pdD12YWx1ZSgndW5pdCcpOwogaWYoaWQ9PT0na2V5bG9jJylyZXR1cm4gdmFsdWUoJ2tleXMnKT09PSdZ
+          ZXMnOwogaWYoaWQ9PT0nc2xpZGVzJylyZXR1cm4gWydtb3RvcmhvbWUnLCd0cmFpbGVyJ10uaW5jbHVkZXModW5pdCk7CiBpZihp
+          ZD09PSdoaXRjaCcpcmV0dXJuIHVuaXQ9PT0ndHJhaWxlcic7CiBpZihpZD09PSdiYWxsJylyZXR1cm4gdW5pdD09PSd0cmFpbGVy
+          JyYmdmFsdWUoJ2hpdGNoJyk9PT0nQmFsbCBIaXRjaCc7CiByZXR1cm4gdHJ1ZTsKfQpjb25zdCBkaXNwbGF5VGltZT1kPT5kLnRv
+          TG9jYWxlU3RyaW5nKHVuZGVmaW5lZCx7bW9udGg6J3Nob3J0JyxkYXk6J251bWVyaWMnLHllYXI6J251bWVyaWMnLGhvdXI6J251
+          bWVyaWMnLG1pbnV0ZTonMi1kaWdpdCd9KTsKZnVuY3Rpb24gcmVuZGVyKCl7CiBjb25zdCBhbnN3ZXJlZD12YWx1ZSgnb3V0Y29t
+          ZScpPT09J2Fuc3dlcmVkJzsKICQoJ3F1ZXN0aW9ucycpLmhpZGRlbj0hYW5zd2VyZWQ7JCgnYXR0ZW1wdEZpZWxkcycpLmhpZGRl
+          bj1hbnN3ZXJlZDsKICQoJ3J2SGVhZGVyJykuaGlkZGVuPSFhY3RpdmUoJ3NsaWRlcycpOwogZm9yKGNvbnN0IFtpZF0gb2YgZmll
+          bGRzKXtjb25zdCBzaG93PWFjdGl2ZShpZCk7JCgncm93LScraWQpLmhpZGRlbj0hc2hvdzskKGlkKS5kaXNhYmxlZD0hc2hvdzt9
+          CiBsZXQgbm90ZT0nJyxzdGF0dXM9Jycsc3R5bGU9JycsY2FuQ29weT1mYWxzZTsKIGlmKCFhbnN3ZXJlZCl7CiAgY29uc3QgZHQ9
+          bmV3IERhdGUodmFsdWUoJ2F0dGVtcHQnKSk7CiAgY2FuQ29weT1OdW1iZXIuaXNGaW5pdGUoZHQuZ2V0VGltZSgpKSYmISF2YWx1
+          ZSgnYXR0ZW1wdERldGFpbHMnKTsKICBub3RlPVsnU3BlY2lhbHR5IFN0ZXAgMiBBdHRlbXB0IC0gTm8gQW5zd2VyOicsICdBdHRl
+          bXB0OiAnKyhOdW1iZXIuaXNGaW5pdGUoZHQuZ2V0VGltZSgpKT9kaXNwbGF5VGltZShkdCk6J1twZW5kaW5nXScpLCAnRGV0YWls
+          czogJysodmFsdWUoJ2F0dGVtcHREZXRhaWxzJyl8fCdbcGVuZGluZ10nKSwnTmV4dCBhdHRlbXB0OiAnKyhOdW1iZXIuaXNGaW5p
+          dGUoZHQuZ2V0VGltZSgpKT9kaXNwbGF5VGltZShuZXcgRGF0ZShkdC5nZXRUaW1lKCkrMyo2MCo2MCoxMDAwKSk6J1twZW5kaW5n
+          XScpXS5qb2luKCdcbicpOwogIHN0YXR1cz1jYW5Db3B5PydOby1hbnN3ZXIgbm90ZSByZWFkeSB0byBjb3B5Lic6J0VudGVyIGF0
+          dGVtcHQgZGF0ZS90aW1lIGFuZCBkZXRhaWxzLic7c3R5bGU9Y2FuQ29weT8ncmVhZHknOicnOwogfWVsc2V7CiAgY29uc3QgYWN0
+          aXZlRmllbGRzPWZpZWxkcy5maWx0ZXIoKFtpZF0pPT5hY3RpdmUoaWQpKTsKICBjb25zdCBjb21wbGV0ZT0hIXZhbHVlKCd1bml0
+          JykmJmFjdGl2ZUZpZWxkcy5ldmVyeSgoW2lkXSk9PnZhbHVlKGlkKSYmdmFsdWUoaWQpIT09J1Vua25vd24nKTsKICBjb25zdCBo
+          b2xkPWNvbXBsZXRlJiZbJ2FkZHJlc3MnLCdyZWFkeScsJ2JhbGFuY2UnLCdkYW1hZ2UnXS5zb21lKGlkPT52YWx1ZShpZCkhPT0n
+          WWVzJyk7CiAgY29uc3QgbGluZXM9W2NvbXBsZXRlPydTcGVjaWFsdHkgU3RlcCAyIENvbXBsZXRlOic6J1NwZWNpYWx0eSBTdGVw
+          IDIgSU5DT01QTEVURTonXTsKICBmb3IoY29uc3QgW2lkLGxhYmVsXSBvZiBhY3RpdmVGaWVsZHMpewogICBpZihpZD09PSdyZWFk
+          eScpe2xpbmVzLnB1c2goJ1VuaXQgaXMgcmVhZHk/ICcrKHZhbHVlKCdyZWFkeScpfHwnW3BlbmRpbmddJykrJyBObyBiYWxhbmNl
+          IGR1ZT8gJysodmFsdWUoJ2JhbGFuY2UnKXx8J1twZW5kaW5nXScpKTtjb250aW51ZTt9CiAgIGlmKGlkPT09J2JhbGFuY2UnKWNv
+          bnRpbnVlOwogICBpZihpZD09PSdzbGlkZXMnKWxpbmVzLnB1c2goJyoqTW90b3Job21lcyAvIFRyYXZlbCBUcmFpbGVycyoqJyk7
+          CiAgIGxpbmVzLnB1c2gobGFiZWwrJyAnKyh2YWx1ZShpZCl8fCdbcGVuZGluZ10nKSk7CiAgfQogIGlmKGNvbXBsZXRlKWxpbmVz
+          LnB1c2goJycsaG9sZD8nKioqSE9MRCAtIFBJQ0tVUCBWRVJJRklDQVRJT04gRVhDRVBUSU9OOyBSRVNPTFZFIEJFRk9SRSBESVNQ
+          QVRDSCoqKic6JyoqKlBFTkRJTkcgRElTUEFUQ0ggQU5EIFVQREFURSBUTyBDTElFTlQqKionKTsKICBub3RlPWxpbmVzLmpvaW4o
+          J1xuJyk7Y2FuQ29weT1jb21wbGV0ZTsKICBzdGF0dXM9Y29tcGxldGU/KGhvbGQ/J0NvbXBsZXRlZCBub3RlIOKAlCBwaWNrdXAg
+          ZGlzY3JlcGFuY3kgcmVxdWlyZXMgcmV2aWV3Lic6J0NvbXBsZXRlZCBub3RlIHJlYWR5IHRvIGNvcHkuJyk6J0NvbXBsZXRlIHRo
+          ZSBhcHBsaWNhYmxlIHF1ZXN0aW9ucyB0byBlbmFibGUgY29weWluZy4nOwogIHN0eWxlPWNvbXBsZXRlPyhob2xkPydob2xkJzon
+          cmVhZHknKTonJzsKIH0KICQoJ25vdGUnKS52YWx1ZT1ub3RlOyQoJ2NvcHknKS5kaXNhYmxlZD0hY2FuQ29weTskKCdzdGF0dXMn
+          KS50ZXh0Q29udGVudD1zdGF0dXM7JCgnc3RhdHVzJykuY2xhc3NOYW1lPSdzdGF0dXMgJytzdHlsZTskKCdmZWVkYmFjaycpLnRl
+          eHRDb250ZW50PScnOwp9CiQoJ2Zvcm0nKS5hZGRFdmVudExpc3RlbmVyKCdpbnB1dCcscmVuZGVyKTskKCdmb3JtJykuYWRkRXZl
+          bnRMaXN0ZW5lcignY2hhbmdlJyxyZW5kZXIpOwokKCdmb3JtJykuYWRkRXZlbnRMaXN0ZW5lcignc3VibWl0JyxlPT5lLnByZXZl
+          bnREZWZhdWx0KCkpOwokKCdmb3JtJykuYWRkRXZlbnRMaXN0ZW5lcigncmVzZXQnLCgpPT5zZXRUaW1lb3V0KHJlbmRlciwwKSk7
+          CiQoJ2NvcHknKS5hZGRFdmVudExpc3RlbmVyKCdjbGljaycsYXN5bmMoKT0+ewogaWYoJCgnY29weScpLmRpc2FibGVkKXJldHVy
+          bjsKIHRyeXthd2FpdCBuYXZpZ2F0b3IuY2xpcGJvYXJkLndyaXRlVGV4dCgkKCdub3RlJykudmFsdWUpOyQoJ2ZlZWRiYWNrJyku
+          dGV4dENvbnRlbnQ9J01vdmUgbm90ZSBjb3BpZWQuJzt9CiBjYXRjaHskKCdub3RlJykuZm9jdXMoKTskKCdub3RlJykuc2VsZWN0
+          KCk7dHJ5e2lmKGRvY3VtZW50LmV4ZWNDb21tYW5kKCdjb3B5JykpeyQoJ2ZlZWRiYWNrJykudGV4dENvbnRlbnQ9J01vdmUgbm90
+          ZSBjb3BpZWQuJztyZXR1cm47fX1jYXRjaHt9JCgnZmVlZGJhY2snKS50ZXh0Q29udGVudD0nTm90ZSBzZWxlY3RlZC4gQ29weSBp
+          dCBtYW51YWxseS4nO30KfSk7CnJlbmRlcigpOwo8L3NjcmlwdD4KPC9ib2R5PjwvaHRtbD4K
+          """)
+          # Do not overwrite a different file that already exists at the new page path.
+          if new_page.exists() and new_page.read_bytes() != new_bytes:
+              raise SystemExit("pl-step2.html already exists with different content; stop to avoid overwriting it.")
+          if not new_page.exists():
+              new_page.write_bytes(new_bytes)
+
+          groups = [
+              ("Workspaces", [
+                  ("index.html", "Dashboard"),
+                  ("ers.html", "ERS Workspace"),
+                  ("specialty.html", "Specialty Workspace"),
+              ]),
+              ("Standalone Tools", [
+                  ("ers.html#tp-accident", "Accident Response"),
+                  ("manual-pricing.html", "Manual Pricing Calculator"),
+                  ("pl-step2.html", "PL Step 2"),
+                  ("specialty-disclaimer.html", "Dispatch Disclaimer"),
+                  ("cheat/index.html", "VCR"),
+                  ("legacy/spc.html", "Specialty Resources"),
+              ]),
+              ("Communication", [
+                  ("legacy/email.html", "Email Updates"),
+                  ("legacy/email-rqst.html", "ERS Templates"),
+                  ("legacy/inquiries.html", "Inquiries"),
+              ]),
+              ("Resources", [
+                  ("legacy/clients.html", "Client SOPs"),
+                  ("legacy/call-assistance.html", "Call Assistance"),
+                  ("legacy/dispatch-assistance.html", "Dispatch Assistance"),
+                  ("legacy/help.html", "FAQ / Common Issues"),
+                  ("legacy/ersdirectory.html", "ERS Directory"),
+              ]),
+          ]
+          pattern = re.compile(r'<nav\b[^>]*class="tp-sidebar"[^>]*>[\s\S]*?</nav>', re.I)
+          expected = [(href, label) for _, links in groups for href, label in links]
+          for href, _ in expected:
+              assert (site / href.split("#", 1)[0]).is_file(), f"Missing menu target: {href}"
+
+          def build_nav(page):
+              rel = page.relative_to(site).as_posix()
+              parent = posixpath.dirname(rel) or "."
+              lines = ['<nav class="tp-sidebar" aria-label="Portal navigation">']
+              for title, links in groups:
+                  lines.append(f'<div class="tp-group">{title}</div>')
+                  for href, label in links:
+                      target, sep, anchor = href.partition("#")
+                      path = posixpath.relpath(target, parent) + (sep + anchor if sep else "")
+                      current = ' aria-current="page"' if rel == target and not sep else ""
+                      lines.append(f'<a href="{path}"{current}>{label}</a>')
+              lines.append("</nav>")
+              return "\n".join(lines)
+
+          class MenuReader(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.links, self.href, self.label = [], None, ""
+              def handle_starttag(self, tag, attrs):
+                  if tag == "a":
+                      self.href = dict(attrs).get("href")
+                      self.label = ""
+              def handle_data(self, data):
+                  if self.href is not None:
+                      self.label += data
+              def handle_endtag(self, tag):
+                  if tag == "a" and self.href is not None:
+                      self.links.append((self.href, self.label))
+                      self.href = None
+
+          pages = []
+          for page in sorted(site.rglob("*.html")):
+              original_bytes = page.read_bytes()
+              original = original_bytes.decode("utf-8")
+              matches = list(pattern.finditer(original))
+              if not matches:
+                  # Existing non-portal fragments are not modified.
+                  continue
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected one portal sidebar in {page}.")
+              menu = build_nav(page)
+              # Replace only the existing sidebar, preserving all other page bytes.
+              start, end = matches[0].span()
+              updated = original[:start] + menu + original[end:]
+              assert pattern.sub("<sidebar/>", original, count=1) == pattern.sub("<sidebar/>", updated, count=1)
+              if updated != original:
+                  page.write_bytes(updated.encode("utf-8"))
+              parser = MenuReader()
+              parser.feed(menu)
+              parent = page.relative_to(site).parent.as_posix()
+              resolved = []
+              for link, label in parser.links:
+                  u = urlsplit(link)
+                  target = posixpath.normpath(posixpath.join(parent, u.path))
+                  resolved.append((target + ("#" + u.fragment if u.fragment else ""), label))
+              assert resolved == expected, f"Menu mismatch in {page}"
+              pages.append(page)
+
+          for required in ["index.html", "ers.html", "specialty.html",
+                           "specialty-disclaimer.html", "manual-pricing.html",
+                           "cheat/index.html", "pl-step2.html"]:
+              assert site / required in pages, f"Missing sidebar in {required}"
+          # Validate the new standalone script and keep all existing workflow logic untouched.
+          html = new_page.read_text(encoding="utf-8")
+          script = re.search(r"<script>([\s\S]*?)</script>", html)
+          assert script and "Specialty Step 2 Complete:" in script.group(1)
+          with tempfile.NamedTemporaryFile(suffix=".js", mode="w", encoding="utf-8") as js:
+              js.write(script.group(1))
+              js.flush()
+              subprocess.run(["node", "--check", js.name], check=True)
+          print(f"Verified {len(expected)} identical menu links across {len(pages)} portal pages.")
+          PYCODE
+      - name: Commit only the portal update
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- site
+          git diff --cached --check
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Add standalone PL Step 2 and consistent portal navigation"
+            git push origin HEAD:main
+          else
+            echo "Portal already up to date."
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: update
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish updated Operations Portal
+        id: deployment
+        uses: actions/deploy-pages@v4
