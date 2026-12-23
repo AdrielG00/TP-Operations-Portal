@@ -1,14 +1,9 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PL Step 2 | Transit Pros</title>
 <link rel="stylesheet" href="assets/portal.css">
-<style>
-:root{color-scheme:light;--nav:#173b52;--blue:#174863;--ink:#172f42;--muted:#526a7a;--line:#dce3e9;--bg:#f4f7f9}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.pl-step2{max-width:1240px;margin:auto;padding:0}h1{margin:0 0 5px;font-size:30px}h2{font-size:18px;margin:0 0 14px}p{margin:0 0 18px;color:var(--muted)}.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}.panel{border:1px solid var(--line);background:#fff;border-radius:12px;padding:20px;min-width:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}.wide{grid-column:1/-1}label{display:block;font-weight:600;font-size:13px}input,select,textarea{display:block;width:100%;margin-top:5px;border:1px solid #bac8d2;border-radius:7px;min-height:40px;padding:8px 10px;color:var(--ink);background:white;font-family:inherit;font-size:14px;line-height:1.4}textarea{resize:vertical}input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid #3e84a9;outline-offset:2px}.divider{grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px;font-weight:700;color:var(--blue)}[hidden]{display:none!important}.output{position:sticky;top:calc(var(--tp-top) + 16px)}#note{min-height:470px;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;background:#f7f9fb;white-space:pre-wrap}button{cursor:pointer;background:var(--blue);color:white;border:0;border-radius:7px;padding:11px 16px;font-weight:650;font-size:14px}button.secondary{background:#fff;color:var(--blue);border:1px solid #bac8d2}button:disabled{cursor:not-allowed;opacity:.45}.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.status{font-size:13px;margin:0 0 12px;font-weight:600;color:var(--muted)}.status.ready{color:#187447}.status.hold{color:#9b470a}#feedback{min-height:20px;margin:8px 0 0;font-size:13px}@media(max-width:850px){.layout{grid-template-columns:1fr}.output{position:static}}@media(max-width:480px){.pl-step2{padding:0}.panel{padding:14px}.grid{grid-template-columns:1fr}}
-</style>
-</head>
-<body class="tp-portal tp-home">
+<link rel="stylesheet" href="assets/pl-release.css">
+</head><body class="tp-portal tp-home">
 <div class="tp-chrome"><header class="tp-topbar"><a class="tp-brand" href="index.html"><img src="legacy/ui/transit-pros-logo.png" alt=""><span>TRANSIT PROS<small>Operations portal</small></span></a><span class="tp-breadcrumb">Operations / Specialty / PL Step 2</span></header><nav class="tp-sidebar" aria-label="Portal navigation">
 <div class="tp-group">Workspaces</div>
 <a href="index.html">Dashboard</a>
@@ -32,111 +27,61 @@
 <a href="legacy/help.html">FAQ / Common Issues</a>
 <a href="legacy/ersdirectory.html">ERS Directory</a>
 </nav></div>
+
 <main class="tp-dashboard pl-step2">
-<h1>PL Step 2</h1>
-<p>Complete the pickup verification call after the client approves the specialty move. Copy the generated note into the move.</p>
-<div class="layout">
-<form id="form" class="panel" autocomplete="off">
-<h2>Pickup verification</h2>
-<div class="grid">
-<label class="wide">Call outcome<select id="outcome"><option value="answered">Spoke to pickup location</option><option value="no-answer">No answer</option></select></label>
-<div id="attemptFields" class="wide grid" hidden>
-<label>Attempt date/time<input id="attempt" type="datetime-local"></label>
-<label>Attempt details<input id="attemptDetails" placeholder="e.g. No answer; left voicemail"></label>
+<section class="tp-hero"><h1>PL Step 2</h1><p>Upload the client release, verify the pickup location and generate the move note.</p></section>
+<form id="pl-form" autocomplete="off">
+<section class="pl-panel">
+<h2>Client release</h2>
+<div class="pl-upload"><label for="pl-pdf">Upload FLD or NPA release (PDF)</label><input type="file" id="pl-pdf" accept=".pdf,application/pdf"><button id="pl-clear-release" type="button" class="pl-secondary">Clear release / start over</button></div>
+<p id="pl-upload-status" role="status" aria-live="polite" class="pl-status">PDFs are read in this browser. Manual entry is also available.</p>
+<div id="pl-alerts" class="pl-alert" hidden role="status"></div>
+<details id="pl-release-details" open><summary>Review / edit release information</summary>
+<div class="pl-meta-grid">
+<label>Client<select id="pl-client"><option value="">Select client</option><option>FLD</option><option>NPA</option></select></label>
+<label>Stock / PO #<input id="pl-stock"></label>
+<label>Year<input id="pl-year"></label><label>Make<input id="pl-make"></label><label>Model<input id="pl-model"></label>
+<label>VIN<input id="pl-vin" autocapitalize="characters"></label>
+<label>Unit type<select id="pl-unit"><option value="">Select unit type</option><option value="other">Other vehicle / unit</option><option value="motorhome">Motorhome</option><option value="trailer">Travel trailer</option></select></label>
+<label>Pickup location<input id="pl-pickupName"></label><label class="pl-span">Pickup address<input id="pl-pickupAddress"></label>
+<label>Pickup contact (from release)<input id="pl-pickupContact"></label><label>Pickup phone<input id="pl-pickupPhone" type="tel"></label>
+<label>Alternate phone<input id="pl-alternate" type="tel"></label><label>Delivery location<input id="pl-deliveryName"></label>
+<label class="pl-span">Delivery address<input id="pl-deliveryAddress"></label><label>Delivery contact<input id="pl-deliveryContact"></label><label>Delivery phone<input id="pl-deliveryPhone" type="tel"></label>
+<label class="pl-span">Listed damage / condition<textarea id="pl-damage" rows="2" placeholder="Leave blank if no damages listed; confirm during the call."></textarea></label>
+<label class="pl-span">Pickup notes / special instructions from release<textarea id="pl-pickupNotes" rows="4"></textarea></label>
+<label class="pl-span">Dispatch comments (NPA, if included)<textarea id="pl-comments" rows="4"></textarea></label>
+<label class="pl-span">Client requirements from release<textarea id="pl-requirements" rows="3"></textarea></label>
+<label class="pl-span">Additional unit description / trim<input id="pl-identificationNote"></label>
 </div>
-<div id="questions" class="grid wide">
-<label class="wide">Unit type<select id="unit"><option value="">Select unit type</option><option value="other">Other vehicle / unit</option><option value="motorhome">Motorhome</option><option value="trailer">Travel trailer</option></select></label>
-<div id="fieldGrid" class="wide grid"></div>
-</div>
-</div>
-<div class="actions"><button type="reset" class="secondary">Reset form</button></div>
-</form>
-<section class="panel output" aria-label="Generated move note">
-<h2>Move note</h2>
-<div id="status" class="status" role="status" aria-live="polite"></div>
-<textarea id="note" readonly aria-label="Generated PL Step 2 move note"></textarea>
-<div class="actions"><button id="copy" type="button" disabled>Copy move note</button></div>
-<p id="feedback" role="status" aria-live="polite"></p>
+</details>
 </section>
+<div class="pl-layout">
+<section class="pl-panel">
+<h2>Pickup verification call</h2>
+<label>Call outcome<select id="pl-outcome"><option value="answered">Spoke to pickup location</option><option value="no-answer">No answer</option></select></label>
+<div id="pl-attempt-section" hidden>
+<label>Attempt date/time<input id="pl-attempt" type="datetime-local"></label>
+<label>Attempt details<textarea id="pl-attemptDetails" rows="2" placeholder="e.g. No answer, left voicemail"></textarea></label>
 </div>
+<div id="pl-answered">
+<section class="pl-group">
+<h3>Unit identification</h3>
+<p class="pl-script" id="pl-opening"></p>
+<p class="pl-ref" id="pl-dial"></p>
+<div class="pl-meta-grid"><label>Spoke to<input id="pl-contact" placeholder="Name of person contacted"></label>
+<label>Unit identified?<select id="pl-identified"><option value="">Select</option><option>Yes</option><option>No</option></select></label></div>
+<div id="pl-vin-verify" hidden><label>VIN verified (FLD requirement)?<select id="pl-vinConfirmed"><option value="">Select</option><option>Yes</option><option>No</option><option>Unknown</option></select></label></div>
+<div id="pl-identification-exception" hidden><label>Why couldn't the unit be identified?<textarea id="pl-identificationReason" rows="2"></textarea></label></div>
+<div id="pl-conflict-check" hidden><label class="pl-check"><input type="checkbox" id="pl-conflictResolved"> Correct unit verified; release discrepancy resolved (edit the unit description above if necessary).</label></div>
+</section>
+<div id="pl-questions" hidden></div>
+<section id="pl-closing" class="pl-group" hidden><h3>Closing script</h3><p class="pl-script">Great, that's all I need - I will reach out to my driver and have this coordinated and I'll make sure you get proper notice for the pickup. Thank you for your time.</p></section>
+</div>
+<div class="pl-actions"><button type="reset" class="pl-secondary">Reset form</button></div>
+</section>
+<section class="pl-panel pl-output" aria-label="Generated move note"><h2>Move note</h2><p id="pl-status" class="pl-status" role="status" aria-live="polite"></p><textarea id="pl-note" readonly aria-label="Generated move note"></textarea><div class="pl-actions"><button id="pl-copy" type="button" disabled>Copy move note</button></div><p id="pl-feedback" role="status" aria-live="polite"></p></section>
+</div>
+</form>
 </main>
-<script>
-'use strict';
-const $=id=>document.getElementById(id),value=id=>$(id).value.trim();
-const fields=[
-['contact','Spoke To:','text','Name of person contacted',true],
-['address','Pickup Address Verified?','yn'],
-['ready','Unit is ready?','yn'],
-['balance','No balance due?','yn'],
-['hours','Hours of Operation?','text','e.g. Mon–Fri 8 AM–5 PM'],
-['ahead','Call ahead needed?','yn'],
-['keys','Has Keys?','yn'],
-['keyloc','Are keys in the unit or in the office?','select',['In the unit','In the office','Other location','Unknown']],
-['operable','Operable?','yn'],
-['tires','Tires are up and holding air?','yn'],
-['axles','Axles are rolling freely?','yn'],
-['damage','Listed Damages verified?','yn'],
-['access','Is the unit accessible with HD equipment or will any winching be needed?','text','Describe accessibility and winching needs',true],
-['shaft','Driveshaft connected?','yn'],
-['instructions','Any special instructions for pickup?','textarea','Enter instructions or None',true],
-['slides','Are the slides in?','yn'],
-['hitch','Confirm Hitch Type:','select',['Ball Hitch','Fifth Wheel','Gooseneck','Pintle','Other','Unknown']],
-['ball','Ball Hitch Size?','text','e.g. 2-5/16 in']
-];
-for(const [id,label,kind,opts,wide] of fields){
- if(id==='slides'){const d=document.createElement('div');d.className='divider';d.id='rvHeader';d.textContent='Motorhomes / Travel Trailers';$('fieldGrid').append(d);}
- const wrap=document.createElement('label');wrap.id='row-'+id;if(wide)wrap.className='wide';wrap.textContent=label;
- const el=document.createElement(kind==='yn'||kind==='select'?'select':kind==='textarea'?'textarea':'input');el.id=id;
- if(el.tagName==='SELECT'){const list=kind==='yn'?['Yes','No','N/A','Unknown']:opts;for(const choice of ['',...list]){const option=document.createElement('option');option.value=choice;option.textContent=choice||'Select';el.append(option);}}
- else{el.placeholder=opts||'';if(kind==='textarea')el.rows=2;}
- wrap.append(el);$('fieldGrid').append(wrap);
-}
-function active(id){
- const unit=value('unit');
- if(id==='keyloc')return value('keys')==='Yes';
- if(id==='slides')return ['motorhome','trailer'].includes(unit);
- if(id==='hitch')return unit==='trailer';
- if(id==='ball')return unit==='trailer'&&value('hitch')==='Ball Hitch';
- return true;
-}
-const displayTime=d=>d.toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
-function render(){
- const answered=value('outcome')==='answered';
- $('questions').hidden=!answered;$('attemptFields').hidden=answered;
- $('rvHeader').hidden=!active('slides');
- for(const [id] of fields){const show=active(id);$('row-'+id).hidden=!show;$(id).disabled=!show;}
- let note='',status='',style='',canCopy=false;
- if(!answered){
-  const dt=new Date(value('attempt'));
-  canCopy=Number.isFinite(dt.getTime())&&!!value('attemptDetails');
-  note=['Specialty Step 2 Attempt - No Answer:', 'Attempt: '+(Number.isFinite(dt.getTime())?displayTime(dt):'[pending]'), 'Details: '+(value('attemptDetails')||'[pending]'),'Next attempt: '+(Number.isFinite(dt.getTime())?displayTime(new Date(dt.getTime()+3*60*60*1000)):'[pending]')].join('\n');
-  status=canCopy?'No-answer note ready to copy.':'Enter attempt date/time and details.';style=canCopy?'ready':'';
- }else{
-  const activeFields=fields.filter(([id])=>active(id));
-  const complete=!!value('unit')&&activeFields.every(([id])=>value(id)&&value(id)!=='Unknown');
-  const hold=complete&&['address','ready','balance','damage'].some(id=>value(id)!=='Yes');
-  const lines=[complete?'Specialty Step 2 Complete:':'Specialty Step 2 INCOMPLETE:'];
-  for(const [id,label] of activeFields){
-   if(id==='ready'){lines.push('Unit is ready? '+(value('ready')||'[pending]')+' No balance due? '+(value('balance')||'[pending]'));continue;}
-   if(id==='balance')continue;
-   if(id==='slides')lines.push('**Motorhomes / Travel Trailers**');
-   lines.push(label+' '+(value(id)||'[pending]'));
-  }
-  if(complete)lines.push('',hold?'***HOLD - PICKUP VERIFICATION EXCEPTION; RESOLVE BEFORE DISPATCH***':'***PENDING DISPATCH AND UPDATE TO CLIENT***');
-  note=lines.join('\n');canCopy=complete;
-  status=complete?(hold?'Completed note — pickup discrepancy requires review.':'Completed note ready to copy.'):'Complete the applicable questions to enable copying.';
-  style=complete?(hold?'hold':'ready'):'';
- }
- $('note').value=note;$('copy').disabled=!canCopy;$('status').textContent=status;$('status').className='status '+style;$('feedback').textContent='';
-}
-$('form').addEventListener('input',render);$('form').addEventListener('change',render);
-$('form').addEventListener('submit',e=>e.preventDefault());
-$('form').addEventListener('reset',()=>setTimeout(render,0));
-$('copy').addEventListener('click',async()=>{
- if($('copy').disabled)return;
- try{await navigator.clipboard.writeText($('note').value);$('feedback').textContent='Move note copied.';}
- catch{$('note').focus();$('note').select();try{if(document.execCommand('copy')){$('feedback').textContent='Move note copied.';return;}}catch{}$('feedback').textContent='Note selected. Copy it manually.';}
-});
-render();
-</script>
+<script type="module" src="assets/pl-release-ui.mjs"></script>
 </body></html>
