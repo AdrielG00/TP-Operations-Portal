@@ -1,0 +1,120 @@
+name: Install and Deploy Workspace V12 Revised (concise reports)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply revised V12 report cleanup
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYINSTALL'
+          from pathlib import Path
+          import re
+          p=Path('site/assets/portal-policy.js');s=p.read_text()
+          a=s.index('function conditionLines(t){'); b=s.index('root.TPPortalPolicy=',a)
+          s=s[:a]+r"""function dimension(v){const n=Math.round(Number(v)*12);return n>0?`${Math.floor(n/12)} ft${n%12?' '+n%12+' in':''}`:'';}
+          function conditionLines(t){
+           const out=[], add=(v)=>{v=String(v||'').trim();if(v&&!/^(unknown|unverified|pending|n\/a|no|good)$/i.test(v)&&!out.some(x=>x.toLowerCase()===v.toLowerCase()))out.push(v);};
+           const yes=k=>t[k]==='Yes'||t[k]===true, no=k=>t[k]==='No'||t[k]===false;
+           const damage=Object.entries(t.damageDetails||{}).filter(([k,v])=>v&&!/^(no|unknown|n\/a|good)$/i.test(String(v)));
+           for(const [k,v] of damage)add(`${k}: ${v}`);
+           const desc=t.disablementDescription||t.serviceDetails;
+           if(desc&&!damage.some(([k,v])=>[k,v].some(x=>String(x).toLowerCase()===String(desc).toLowerCase())))add(desc);
+           if(!damage.length&&!desc)add(t.components?.join(', '));
+           if(yes('brakesLocked'))add(yes('airBrakes')?'Locked air brakes':'Locked brakes');
+           if(t.axlesRolling==='Yes')add('Axles rolling');if(t.axlesRolling==='No')add('Axles do not roll');
+           if(t.canRollInNeutral==='No')add('Cannot roll in neutral');
+           for(const [k,l] of [['steerAxleDamage','Steer axle damage'],['driveAxleDamage','Drive axle damage'],['tagAxleDamage','Tag axle damage'],['suspensionDamage','Suspension damage'],['trailerLoaded','Loaded trailer'],['trailerJacksLowered','Leveling jacks lowered']])if(yes(k)&&!damage.some(([d])=>l.toLowerCase().includes(d.toLowerCase())))add(l);
+           for(const [k,l] of [['frontTireCondition','Front tire'],['rearTireCondition','Rear tire'],['tractorFrontTire','Tractor front tire'],['tractorRearTire','Tractor rear tire'],['trailerFrontTire','Trailer front tire'],['trailerRearTire','Trailer rear tire']])if(t[k]&&!/^(good|normal|unknown|unverified|n\/a)$/i.test(t[k]))add(l+': '+t[k]);
+           for(const [k,l] of [['tractorFrontAxleRolling','Tractor front axle does not roll'],['tractorRearAxleRolling','Tractor rear axle does not roll'],['trailerAxlesRolling','Trailer axles do not roll'],['keysOnSite','Keys unavailable']])if(t[k]==='No')add(l);
+           if(t.motorhomeSlidesIn==='Yes'||t.trailerSlidesIn==='Yes')add('Slides retracted');if(t.motorhomeSlidesIn==='No'||t.trailerSlidesIn==='No')add('Slides extended');
+           if(yes('airBrakes')&&!yes('brakesLocked')&&yes('airSuspension'))add('Air brakes / air suspension');else{if(yes('airBrakes')&&!yes('brakesLocked'))add('Air brakes');if(yes('airSuspension'))add('Air suspension');}
+           if(t.tpAxlesConfirmed&&Number(t.numberOfAxles)>0)add(t.numberOfAxles+' axles');
+           if(t.hitchType)add('Hitch: '+t.hitchType);if(yes('trailerLoaded')&&t.trailerWeight)add('Trailer weight: '+t.trailerWeight);
+           for(const [k,l] of [['tractorLength','Tractor length'],['tractorHeight','Tractor height'],['trailerLength','Trailer length'],['trailerHeight','Trailer height']])if(dimension(t[k]))add(l+': '+dimension(t[k]));
+           if(t.haulScope)add('Hauling scope: '+t.haulScope);if(t.tpFlatbedException)add('Flatbed incompatibility: '+t.tpFlatbedException);
+           return out;
+          }
+          function carrierDetails(t){return [sceneNames[t.sceneType]?'PICKUP\n'+sceneNames[t.sceneType]:'','VEHICLE CONDITION',...conditionLines(t)].filter(Boolean).join('\n');}
+          function concise(t){const dims=[dimension(t.length)&&dimension(t.length)+' L',dimension(t.height)&&dimension(t.height)+' H'].filter(Boolean).join(' × ');return ['VEHICLE CONDITION REPORT',t.unitDescription||[t.vinYear,t.vinMake,t.vinModel].filter(Boolean).join(' '),dims,[t.serviceType==='tow'?'Tow':t.serviceType,Number(t.miles)>0?t.miles+' loaded miles':''].filter(Boolean).join(' — '),sceneNames[t.sceneType]?'PICKUP\n'+sceneNames[t.sceneType]:'','VEHICLE CONDITION',...conditionLines(t),t.dispatchType?'Equipment: '+t.dispatchType:''].filter(Boolean).join('\n');}
+          """+s[b:];s=s.replace('root.TPPortalPolicy={standard','root.TPPortalPolicy={dimension,standard');p.write_text(s)
+          p=Path('site/assets/ers-workspace.js');s=p.read_text();old="${Number(unit.length)>0?', '+unit.length+' ft long':''}${unit.description?', '+unit.description:''}";new="${Number(unit.length)>0?', '+root.TPPortalPolicy.dimension(unit.length)+' long':''}${Number(unit.height)>0?' and '+root.TPPortalPolicy.dimension(unit.height)+' high':''}";assert old in s;s=s.replace(old,new);p.write_text(s)
+          p=Path('site/assets/live-call.js');s=p.read_text();a=s.index('  if(ers)window.TPERSCriticalDetails=');b=s.index('\n',a);line=s[a:b];line=line.replace('const parts=[];','const parts=[];for(const [k,v] of Object.entries(f.damageDetails||{}))if(v&&!/^(no|unknown|good|n\\/a)$/i.test(String(v)))parts.push(String(v));if(!parts.length&&unit.description&&!/^(mechanical|cosmetic|suspension|unknown|pending)$/i.test(unit.description))parts.push(unit.description);') ;line=line.replace("if(access)parts.push(access);","if(access){for(const item of access.split(' · ')){if(/winch|recovery|obstruction|restricted|blocked/i.test(item)&&!/:\\s*(no|none|not required)\\s*$/i.test(item))parts.push(item);}}");line=line.replace("if(has('air','Yes'))parts.push('Deflated air suspension');", "if(/deflated|blown|collapsed/i.test(JSON.stringify(f.damageDetails||{}))&& !parts.some(x=>/airbag|suspension/i.test(x)))parts.push('Deflated air suspension');");line=line.replace("if(picked('tire').length)parts.push('Tire condition: '+picked('tire').join(', ')+' '+picked('position').join(', '));", "const tires=picked('tire').filter(x=>!/^(good|normal|yes|no|unknown)$/i.test(x));if(tires.length)parts.push('Tire condition: '+tires.join(', ')+' '+picked('position').join(', '));");line=line.replace("return parts.filter(x=>!String(unit.description||'').toLowerCase().includes(x.toLowerCase())).join('; ')+(parts.length?'.':'');", "const clean=[...new Set(parts)].filter(x=>x&&!/^(unknown|unverified|pending)$/i.test(x));return clean.length?clean.join('; ')+'.':'';");s=s[:a]+line+s[b:];old="put(addendum,ers?[line?'Pickup details — '+line:'',carrier].filter(Boolean).join('\\n'):carrier||'');";new="put(addendum,ers?[line?line.split(' · ').filter(x=>!/:\\s*(No|Unknown|Unverified)\\s*$/i.test(x)&&!/Wrecker access: Accessible/i.test(x)).map(x=>x.replace(/^Surface: /i,'').replace(/^Resting on tires: Yes$/i,'Resting on tires')).join(' · '):'',carrier].filter(Boolean).join('\\n'):carrier||'');";assert old in s;s=s.replace(old,new);p.write_text(s)
+          for name in ['ers.html','specialty.html']:
+           p=Path('site')/name;s=p.read_text();s=re.sub(r'(assets/(?:portal-policy|ers-workspace|live-call)\.js)(?:\?v=[^"\s]+)?',r'\1?v=12r1',s);s=s.replace('</head>','<style>.tp-guided-script #ers-guide,.tp-guided-script .access-script{white-space:pre-line}.tp-guided-script .tp-carrier-details{display:none!important}</style></head>');p.write_text(s)
+          PYINSTALL
+          node --check site/assets/ppw-import.mjs
+      - name: Validate current portal
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in site/index.html site/ers.html site/specialty.html site/specialty-disclaimer.html site/assets/guided-workflow.js site/assets/guided-workflow.css site/assets/saved-moves.js site/assets/zip-locations.js site/assets/vendor-sourcing.js site/assets/priority-vendors.js; do
+            test -s "$f"
+          done
+          find site/assets -type f -name '*.js' -print0 | xargs -0 -r -n 1 node --check
+          node --check site/cheat/ers-unit/unit.js
+          node --check site/cheat/specialty-unit/unit.js
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          from urllib.parse import urlsplit, unquote
+          class Check(HTMLParser):
+              def __init__(self, page):
+                  super().__init__(); self.page = page; self.errors = []; self.guided = False
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == 'script': ref = attrs.get('src', '')
+                  elif tag == 'link' and 'stylesheet' in attrs.get('rel', '').split(): ref = attrs.get('href', '')
+                  else: return
+                  u = urlsplit(ref)
+                  if not u.path or u.scheme or u.netloc or u.path.startswith('/'): return
+                  path = self.page.parent / unquote(u.path)
+                  if not path.is_file(): self.errors.append(ref)
+                  if tag == 'script' and path.name == 'guided-workflow.js': self.guided = True
+          for name in ['index.html', 'ers.html', 'specialty.html', 'specialty-disclaimer.html']:
+              p = Path('site') / name
+              c = Check(p); c.feed(p.read_text(encoding='utf-8'))
+              assert not c.errors, f'{name}: missing assets {c.errors}'
+              if name in ['ers.html', 'specialty.html']:
+                  assert c.guided, f'{name}: guided workflow script missing'
+          print('Current portal files and local script/style references validated.')
+          PY
+      - name: Commit Version 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- site
+          # Existing explicit staging list retained.
+          git add -- site/assets/ers-workspace.js site/ers.html site/specialty.html site/assets/live-call.js site/assets/live-call.css site/assets/workspace-labor.js site/assets/workspace-rules.js site/assets/ppw-import.mjs site/cheat/ers-unit/unit.js site/cheat/specialty-unit/unit.js
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Update live workspaces to Version 12'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy current site
+        id: deployment
+        uses: actions/deploy-pages@v4
+
