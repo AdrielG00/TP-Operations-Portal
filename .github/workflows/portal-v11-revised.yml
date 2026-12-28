@@ -1,0 +1,135 @@
+name: Install and Deploy Workspace V11 (targeted corrections)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply targeted V11 corrections
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYINSTALL'
+          from pathlib import Path
+          
+          def edit(name, pairs):
+           p=Path(name); s=p.read_text()
+           for old,new in pairs:
+            if s.count(old)!=1: raise SystemExit(f'{name}: expected one anchor: {old[:90]}')
+            s=s.replace(old,new,1)
+           p.write_text(s)
+          
+          edit('site/assets/ppw-import.mjs',[(" validate(data);", " for(const key of ['length','height'])if(data[key]!==''&&Number(data[key])===0)data[key]='';\n validate(data);")])
+          edit('site/assets/workspace-labor.js',[
+           ('const winch=150,tire=100;','const winch=100,tire=50;'),
+           ("const swapRate=engine(type,0,{serviceType:'tire',hitchType:u?.hitch||'',length:u?.length||0})||150;","const swapRate=100;"),
+           ('call.feet>50?100:0','call.feet>50?50:0'),('brakes:100,air:75','brakes:50,air:25'),('prep:100,swap:','prep:50,swap:'),('!u?.isBoat?100:0','!u?.isBoat?50:0'),('($150/tire;','($100/tire;'),
+           ("lastClass='';\nconst e=", "lastClass='',auto=new Set(),declined=new Set();\nconst e="),
+           ("state.selected=state.selected.filter(x=>x!==k);if(input.checked)","state.selected=state.selected.filter(x=>x!==k);if(input.checked)declined.delete(k);else declined.add(k);if(input.checked)"),
+           ('const valid=Number.isFinite(unit.tpg)',"const next=new Set(suggest(unit)); for(const k of auto)if(!next.has(k)){state.selected=state.selected.filter(x=>x!==k);declined.delete(k);} for(const k of next)if(!declined.has(k)&&!state.selected.includes(k)&&!(k==='tire'&&state.selected.includes('swap')))state.selected.push(k);auto=next;\n const valid=Number.isFinite(unit.tpg)"),
+           ("lastClass='';if(host)","lastClass='';auto.clear();declined.clear();if(host)")])
+          edit('site/assets/workspace-rules.js',[("if(height<=9 && !(length>28))return 'Rollback or Dollies';","if(height<=9 && length>0 && length<=28)return 'Rollback';")])
+          edit('site/assets/ers-workspace.js',[
+           ("const rateLine=rateConfirmed?`The job pays ${money(unit.tpg)}.`:`The estimated rate is ${money(unit.tpg)}.`;","const rateLine=`The job pays ${money(unit.tpg)}.`;"),
+           ("available? It’s a ${unit.unit} going from ${pickup} to ${delivery} — ${unit.miles} loaded miles. ${rateLine} How quick can you get out there?", "available?\\n\\nIF YES:\\nI have a ${unit.unit}${Number(unit.length)>0?', '+unit.length+' ft long':''}${unit.description?', '+unit.description:''}. ${root.TPERSCriticalDetails?.(unit)||''} It's going from ${pickup} to ${delivery} — ${unit.miles} loaded miles. ${rateLine} Are you interested in picking this one up?")])
+          edit('site/assets/live-call.js',[
+           ("const detailNotes=()=>Object.keys(fields9).filter(k=>!fields9[k].row.hidden&&picked(k).length)","const detailNotes=()=>Object.keys(fields9).filter(k=>!fields9[k].row.hidden&&picked(k).length&&(!ers||(!['diesel','engine'].includes(k)&&(!['tag','attached','jacks'].includes(k)||has(k,'Yes')))))"),
+           ("  const recovery=document.createElement('details');", "  if(ers)window.TPERSCriticalDetails=unit=>{let f={};try{f=JSON.parse(unit.fingerprint||'{}')}catch{};const parts=[];if(f.brakesLocked==='Yes'||causes().includes('Locked brakes'))parts.push((f.airBrakes==='Yes'||has('brake','Air'))?'Locked air brakes':'Locked brakes');if(f.axlesRolling==='No')parts.push('Axles do not roll');if(has('tag','Yes'))parts.push('Equipped with a tag axle');if(has('attached','Yes'))parts.push('Attached asset: '+(val('second-name')||'details to confirm'));if(has('jacks','Yes'))parts.push('Leveling jack issue');if(has('air','Yes'))parts.push('Deflated air suspension');if(val('motorhomeSlidesIn')==='No'||val('trailerSlidesIn')==='No')parts.push('Slides extended');if(picked('tire').length)parts.push('Tire condition: '+picked('tire').join(', ')+' '+picked('position').join(', '));const access=find('#access-preview').textContent;if(access)parts.push(access);return parts.filter(x=>!String(unit.description||'').toLowerCase().includes(x.toLowerCase())).join('; ')+(parts.length?'.':'');};\n  const recovery=document.createElement('details');"),
+           ("jump('Pickup access',()=>panel);","if(ers)jump('Pickup access',()=>panel);"),
+           ("put(addendum,[carrier,line?'Pickup details — '+line+'. Can you access the unit and hook up there?':''].filter(Boolean).join('\\n'));","put(addendum,ers?[line?'Pickup details — '+line:'',carrier].filter(Boolean).join('\\n'):carrier||'');"),
+           ("guide.textContent+'\\n'+addendum.textContent","ers?addendum.textContent:guide.textContent+'\\n'+addendum.textContent"),
+           ("  function showRail(){","  function showRail(){\n    if(!ers)return;"),
+           ("    const stage = window.TPGuided.stage();\n    if (stage === 1)","    if(!ers){panel.remove();vendorFold.hidden=true;return;}\n    const stage = window.TPGuided.stage();\n    if (stage === 1)"),
+           ("switcher.hidden=!standard;","switcher.hidden=!ers||!standard;"),
+           ("if(!state?.dual)return;","if(!ers||!state?.dual)return;"),
+           ("if(has('attached','Yes')&&!dual)","if(ers&&has('attached','Yes')&&!dual)"),
+           ("enabled:true,winch:selected('winch')[0]==='Yes',feet:Number(feet.value),recovery:amount9(),","enabled:true,winch:ers&&selected('winch')[0]==='Yes',feet:ers?Number(feet.value):0,recovery:ers?amount9():0,"),
+           ("'Can you access the unit? What equipment, pickup time and rate can you confirm?'","'What equipment, availability and rate can you confirm?'"),
+           ("if(check.textContent) add(","if(ers&&check.textContent) add("),
+           ("else if(['Limited access','Inaccessible'].includes(selected('access')[0]))","else if(ers&&['Limited access','Inaccessible'].includes(selected('access')[0]))")])
+          # Remove obsolete standalone navigation entries; retain underlying shared engines.
+          import re
+          for p in Path('site').rglob('*.html'):
+           s=p.read_text(); original=s
+           s=re.sub(r'<a\b[^>]*href=["\'][^"\']*(?:manual-pricing\.html|cheat/index\.html)["\'][^>]*>\s*(?:Manual Pricing Calculator|VCR)\s*</a>', '', s, flags=re.I)
+           s=re.sub(r'(<a\b[^>]*href=["\'][^"\']*pl-step2\.html["\'][^>]*>\s*)PL Step 2(\s*</a>)', r'\1SPC VCR\2', s, flags=re.I)
+           if p.name=='pl-step2.html': s=s.replace('PL Step 2','SPC VCR')
+           if s!=original:p.write_text(s)
+          # Refresh browser assets without changing unrelated logic.
+          import re
+          for name in ['site/ers.html','site/specialty.html']:
+           p=Path(name); s=p.read_text(); s=re.sub(r'(assets/(?:live-call|workspace-labor|workspace-rules|ers-workspace)\.js)(?:\?v=[^"\s]+)?',r'\1?v=11',s); s=re.sub(r'(assets/ppw-import\.mjs)(?:\?v=[^"\s]+)?',r'\1?v=11',s);p.write_text(s)
+          PYINSTALL
+          node --check site/assets/ppw-import.mjs
+      - name: Validate current portal
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in site/index.html site/ers.html site/specialty.html site/specialty-disclaimer.html site/assets/guided-workflow.js site/assets/guided-workflow.css site/assets/saved-moves.js site/assets/zip-locations.js site/assets/vendor-sourcing.js site/assets/priority-vendors.js; do
+            test -s "$f"
+          done
+          find site/assets -type f -name '*.js' -print0 | xargs -0 -r -n 1 node --check
+          node --check site/cheat/ers-unit/unit.js
+          node --check site/cheat/specialty-unit/unit.js
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          from urllib.parse import urlsplit, unquote
+          class Check(HTMLParser):
+              def __init__(self, page):
+                  super().__init__(); self.page = page; self.errors = []; self.guided = False
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == 'script': ref = attrs.get('src', '')
+                  elif tag == 'link' and 'stylesheet' in attrs.get('rel', '').split(): ref = attrs.get('href', '')
+                  else: return
+                  u = urlsplit(ref)
+                  if not u.path or u.scheme or u.netloc or u.path.startswith('/'): return
+                  path = self.page.parent / unquote(u.path)
+                  if not path.is_file(): self.errors.append(ref)
+                  if tag == 'script' and path.name == 'guided-workflow.js': self.guided = True
+          for name in ['index.html', 'ers.html', 'specialty.html', 'specialty-disclaimer.html']:
+              p = Path('site') / name
+              c = Check(p); c.feed(p.read_text(encoding='utf-8'))
+              assert not c.errors, f'{name}: missing assets {c.errors}'
+              if name in ['ers.html', 'specialty.html']:
+                  assert c.guided, f'{name}: guided workflow script missing'
+          print('Current portal files and local script/style references validated.')
+          PY
+      - name: Commit Version 11
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- site
+          # Existing explicit staging list retained.
+          git add -- site/assets/ers-workspace.js site/ers.html site/specialty.html site/assets/live-call.js site/assets/live-call.css site/assets/workspace-labor.js site/assets/workspace-rules.js site/assets/ppw-import.mjs site/cheat/ers-unit/unit.js site/cheat/specialty-unit/unit.js
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Update live workspaces to Version 11'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy current site
+        id: deployment
+        uses: actions/deploy-pages@v4
+
