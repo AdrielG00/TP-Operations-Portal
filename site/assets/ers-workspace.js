@@ -85,7 +85,7 @@ function render(){
  const delivery=root.TPZip?.location('ers-dropoff')||v('ers-dropoff')||'[delivery]';
  const rateConfirmed=unit.valid&&!unit.provisional;
  const rateLine=`The job pays ${money(unit.tpg)}.`;
- set('ers-guide',priced&&unit.equipment?`Hello, this is Transit Pros. Wondering if you have ${unit.equipment} available?\n\nIF YES:\nI have a ${unit.unit}${Number(unit.length)>0?', '+unit.length+' ft long':''}${unit.description?', '+unit.description:''}. ${root.TPERSCriticalDetails?.(unit)||''} It's going from ${pickup} to ${delivery} — ${unit.miles} loaded miles. ${rateLine} Are you interested in picking this one up?`:'Complete equipment and mileage in Intake & VCR to populate the script.');
+ set('ers-guide',priced&&unit.equipment?`Hello, this is Transit Pros. Wondering if you have ${unit.equipment} available?\n\nIF YES:\nI have a ${unit.unit}${Number(unit.length)>0?', '+root.TPPortalPolicy.dimension(unit.length)+' long':''}${Number(unit.height)>0?' and '+root.TPPortalPolicy.dimension(unit.height)+' high':''}. ${root.TPERSCriticalDetails?.(unit)||''} It's going from ${pickup} to ${delivery} — ${unit.miles} loaded miles. ${rateLine} Are you interested in picking this one up?`:'Complete equipment and mileage in Intake & VCR to populate the script.');
  set('ers-guide-warning',priced&&!rateConfirmed?'Verification needed: '+(unit.missingVerification||unit.missing||[]).join(', '):'');
  const details=unit.carrierDetails||unit.logistics||'';
  set('ers-carrier-details',details?'Carrier details\n'+details:'');
