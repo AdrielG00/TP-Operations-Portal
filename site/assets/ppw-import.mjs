@@ -92,31 +92,47 @@ async function apply(data,method){
  if(!window.TPSavedNative?.restore||!window.TPSavedMoves)throw Error('Intake is still loading. Try again.');
  const move=e(dept==='ers'?'ers-move':'tp-save-number'),reset=e(dept==='ers'?'ers-reset':'sq-intake-new');
  if(!move||!reset)throw Error('Original intake controls not found. Nothing was changed.');
- if(move.value.trim()===data.move)throw Error('This move is already open. Continue it without replacing existing answers.');
- if(getDrafts().some(x=>x.id===data.move))throw Error('Move '+data.move+' already has a saved draft. Open it from Saved moves instead.');
- const nativeState=window.TPSavedNative.read();
+ const prior=window.TPSavedNative.read();
  const locations=dept==='ers'?['ers-pickup','ers-dropoff']:['sq-guide-pickup','sq-guide-dropoff'];
- const hasIntake=!!move.value.trim()||!!nativeState.unitDescription||!!nativeState.vin||!!nativeState.vehicleType||!!nativeState.serviceType||locations.some(id=>e(id)?.value||e(id+'-zip')?.value);
- if(hasIntake&&!confirm(move.value.trim()?'Save current draft and import move '+data.move+'?':'Replace unsaved intake entries with move '+data.move+'?')){status('Import cancelled. Current move unchanged.');return;}
- let resetDone=false;const event='tp-'+dept+'-reset',ack=()=>{resetDone=true;};
- window.addEventListener(event,ack,{once:true});reset.click();window.removeEventListener(event,ack);
- if(!resetDone)throw Error('The current draft could not be saved/reset. No new move was started.');
- // Let the native reset effects settle, then apply via the original React VCR restore API.
- await new Promise(resolve=>setTimeout(resolve,50));
- const native=buildNative(data,dept);
- await Promise.race([window.TPSavedNative.restore(native),new Promise((_,reject)=>setTimeout(()=>reject(Error('VCR restore timed out. Reload and retry.')),7000))]);
- const actual=window.TPSavedNative.read();
- for(const [key,value] of Object.entries(native)){
-  if(typeof value==='string'&&value&&String(actual[key]??'')!==value)throw Error('VCR did not retain '+key+'. Review the original form before continuing.');
+ const same=move.value.trim()===data.move;
+ const blank=!move.value.trim();
+ const partial=Object.keys(prior).some(k=>typeof prior[k]==='string'&&prior[k]&&k!=='tpDepartment')||locations.some(id=>e(id).value||e(id+'-zip').value);
+ if(!same&&getDrafts().some(x=>x.id===data.move))throw Error('Open this saved move before merging its paperwork.');
+ const merge=same||blank&&partial;
+ if(merge){
+  if(e('tp-unit-kind').value==='boat')throw Error('Finish the boat move before importing vehicle paperwork.');
+  if(!confirm('Merge paperwork for '+data.move+' into the current move? Only continue if this is the same unit. Entered values will be kept.'))return;
+ }else{
+  if(!blank&&!confirm('Save current draft and import move '+data.move+'?'))return;
+  let done=false;const event='tp-'+dept+'-reset',ack=()=>{done=true;};
+  window.addEventListener(event,ack,{once:true});reset.click();window.removeEventListener(event,ack);
+  if(!done)throw Error('The current draft could not be saved. Nothing imported.');
+  await new Promise(resolve=>setTimeout(resolve,50));
  }
- await new Promise(resolve=>setTimeout(resolve,0));
+ const incoming=buildNative(data,dept),native=merge?{...prior}:{};const conflicts=[];
+ for(const [key,value] of Object.entries(incoming)){
+  if(key==='tpVinManual')continue;
+  if(merge&&String(prior[key]??'').trim()){
+    if(String(prior[key]).toLowerCase()!==String(value).toLowerCase())conflicts.push(key+' differs. Kept '+prior[key]+' (paperwork '+value+').');
+  }else native[key]=value;
+ }
+ native.tpVinManual={...prior.tpVinManual,...incoming.tpVinManual};
+ if(!merge)native.tpVinManual=incoming.tpVinManual;
+ if(merge){native.ersReview='';native.towConfirmed=false;}
+ await window.TPSavedNative.restore(native);
+ const actual=window.TPSavedNative.read();
+ for(const k of Object.keys(incoming))if(typeof native[k]==='string'&&native[k]&&actual[k]!==native[k])conflicts.push('Verify '+k+' against paperwork.');
  window.dispatchEvent(new Event('tp-zip-restored'));
  for(const [i,id] of locations.entries()){
   const city=e(id),zip=e(id+'-zip'),prefix=i?'dropoff':'pickup';
+  if(merge&&(city.value||zip.value)){
+   if(data[prefix+'Zip']&&zip.value!==data[prefix+'Zip']||data[prefix+'City']&&!city.value.toLowerCase().includes(data[prefix+'City'].toLowerCase()))conflicts.push('Verify '+prefix+' location. Kept manual entry.');
+   continue;
+  }
   city.value=[data[prefix+'City'],data[prefix+'Zip']].filter(Boolean).join(' ');zip.value=data[prefix+'Zip'];city.dispatchEvent(new Event('input',{bubbles:true}));
  }
  move.value=data.move;move.dispatchEvent(new Event('input',{bubbles:true}));
- const warnings=[...(data.warnings||[])];
+ const warnings=[...conflicts,...(data.warnings||[])];
  if(data.department&&data.department!==(dept==='ers'?'ERS':'SPECIALTY')&&!(dept==='specialty'&&data.department==='SPC'))warnings.push('Paperwork department differs from this dashboard. Confirm the correct workspace.');
  list(panel.querySelector('[data-warnings]'),warnings);
  status(method+' — move '+data.move+' populated in the actual Intake & VCR. Review the filled fields and complete the missing information.');
