@@ -88,6 +88,7 @@ function validate(data){
  for(const key of ['length','height'])if(data[key]&&(!/^\d+(?:\.\d+)?$/.test(data[key])||Number(data[key])<=0))throw Error('Dimensions must be positive numbers or blank.');
 }
 async function apply(data,method){
+ for(const key of ['length','height'])if(data[key]!==''&&Number(data[key])===0)data[key]='';
  validate(data);
  if(!window.TPSavedNative?.restore||!window.TPSavedMoves)throw Error('Intake is still loading. Try again.');
  const move=e(dept==='ers'?'ers-move':'tp-save-number'),reset=e(dept==='ers'?'ers-reset':'sq-intake-new');

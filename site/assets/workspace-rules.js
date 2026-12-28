@@ -4,7 +4,7 @@
 function haul(height,length,loaded=false,weight=0){
   if(loaded)return weight>0?(weight<=20000?'Dollies':'Lowboy'):'Confirm cargo weight';
   if(!(height>0))return 'Verify haul height';
-  if(height<=9 && !(length>28))return 'Rollback or Dollies';
+  if(height<=9 && length>0 && length<=28)return 'Rollback';
   return height<=10.5?'Landoll or Dollies':'RGN / Lowboy or Dollies';
 }
 function motor(type,length,cls){
