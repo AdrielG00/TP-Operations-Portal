@@ -294,7 +294,7 @@ document.addEventListener('DOMContentLoaded', () => {
   panel.className = 'call-access';
   panel.innerHTML = `
     <h3>Pickup access <small>Optional · Skip or return later</small></h3>
-    <div id="ground"></div>
+    <div id="residential-details" hidden><div id="res-location"></div><div id="res-driveway" hidden><div id="res-orientation"></div><div id="res-front"></div><div id="res-rear"></div></div><div id="res-power"></div><div id="res-entry"></div></div><div id="ground"></div>
     <div id="soft" hidden><div id="stuck-state"></div>
       <label>How far is it from solid ground? (ft)
         <input id="feet" form="call-unbound" type="number" inputmode="decimal" step="any" min="0">
@@ -342,6 +342,24 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   const pressed = b => b.getAttribute('aria-pressed') === 'true';
   const selected = id => groups[id].filter(pressed).map(b => b.textContent);
+  const residential=()=>ers&&/residen|home|house/i.test(val('sceneType')||'');
+  choices('res-location','Where is the unit on the property?', ['Driveway','Garage','Side of house','Backyard','Front yard','Street','Other']);
+  choices('res-orientation','How is the unit parked?', ['Nosed in','Backed in','Sideways','Unknown']);
+  choices('res-front','Is the front accessible for hookup?', ['Yes','No','Unknown']);
+  choices('res-rear','Is the rear accessible for hookup?', ['Yes','No','Unknown']);
+  choices('res-power','Can the unit safely reposition under its own power?', ['Yes','No','Unknown']);
+  choices('res-entry','Will towing equipment enter the property beyond normal driveway or street access?', ['Yes','No','Unknown']);
+  const resValue=id=>selected(id)[0]||'';
+  const waiver=()=>residential()&&(resValue('res-entry')==='Yes'||(resValue('res-entry')!=='No'&&['Grass','Dirt','Mud'].includes(resValue('ground'))&&resValue('access')==='Accessible'));
+  const waiverText='Property Liability Waiver Required — submit property damage liability waiver to customer prior to service.';
+  function residentialNotes(){
+    if(!residential())return [];
+    const loc=resValue('res-location'),drive=loc==='Driveway';
+    const notes=[loc&&'Residential location: '+loc,drive&&resValue('res-orientation')&&'Orientation: '+resValue('res-orientation'),drive&&resValue('res-front')&&'Front access: '+resValue('res-front'),drive&&resValue('res-rear')&&'Rear access: '+resValue('res-rear'),resValue('res-power')&&'Can reposition under power: '+resValue('res-power')];
+    if(drive&&resValue('res-front')==='No'&&resValue('res-power')==='No')notes.push('Potential repositioning / winching if front hookup required');
+    if(waiver())notes.push(waiverText);
+    return notes.filter(Boolean);
+  }
   choices('ground','What surface is the unit sitting on?', ['Concrete','Pavement','Gravel','Grass','Dirt','Mud','Other']);
   choices('stuck-state','Is it parked or physically stuck?', ['Parked','Stuck','Unknown']);
   choices('winch','Will it need to be winched to solid ground for hookup?', ['Yes','No','Unknown']);
@@ -453,7 +471,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const tip=document.createElement('details');tip.className='call-hint';tip.innerHTML='<summary>Why ask?</summary>';tip.append(document.createTextNode(hint));box.append(tip);
     }
   }
-  if(ers)window.TPERSCriticalDetails=unit=>{let f={};try{f=JSON.parse(unit.fingerprint||'{}')}catch{};const parts=[];for(const [k,v] of Object.entries(f.damageDetails||{}))if(v&&!/^(no|unknown|good|n\/a)$/i.test(String(v)))parts.push(String(v));if(!parts.length&&unit.description&&!/^(mechanical|cosmetic|suspension|unknown|pending)$/i.test(unit.description))parts.push(unit.description);if(f.brakesLocked==='Yes'||causes().includes('Locked brakes'))parts.push((f.airBrakes==='Yes'||has('brake','Air'))?'Locked air brakes':'Locked brakes');if(f.axlesRolling==='No')parts.push('Axles do not roll');if(has('tag','Yes'))parts.push('Equipped with a tag axle');if(has('attached','Yes'))parts.push('Attached asset: '+(val('second-name')||'details to confirm'));if(has('jacks','Yes'))parts.push('Leveling jack issue');if(/deflated|blown|collapsed/i.test(JSON.stringify(f.damageDetails||{}))&& !parts.some(x=>/airbag|suspension/i.test(x)))parts.push('Deflated air suspension');if(val('motorhomeSlidesIn')==='No'||val('trailerSlidesIn')==='No')parts.push('Slides extended');const tires=picked('tire').filter(x=>!/^(good|normal|yes|no|unknown)$/i.test(x));if(tires.length)parts.push('Tire condition: '+tires.join(', ')+' '+picked('position').join(', '));const access=find('#access-preview').textContent;if(access){for(const item of access.split(' · ')){if(/winch|recovery|obstruction|restricted|blocked/i.test(item)&&!/:\s*(no|none|not required)\s*$/i.test(item))parts.push(item);}}const clean=[...new Set(parts)].filter(x=>x&&!/^(unknown|unverified|pending)$/i.test(x));return clean.length?clean.join('; ')+'.':'';};
+  if(ers)window.TPERSCriticalDetails=unit=>{let f={};try{f=JSON.parse(unit.fingerprint||'{}')}catch{};const parts=[];for(const [k,v] of Object.entries(f.damageDetails||{}))if(v&&!/^(no|unknown|good|n\/a)$/i.test(String(v)))parts.push(String(v));if(!parts.length&&unit.description&&!/^(mechanical|cosmetic|suspension|unknown|pending)$/i.test(unit.description))parts.push(unit.description);if(f.brakesLocked==='Yes'||causes().includes('Locked brakes'))parts.push((f.airBrakes==='Yes'||has('brake','Air'))?'Locked air brakes':'Locked brakes');if(f.axlesRolling==='No')parts.push('Axles do not roll');if(has('tag','Yes'))parts.push('Equipped with a tag axle');if(has('attached','Yes'))parts.push('Attached asset: '+(val('second-name')||'details to confirm'));if(has('jacks','Yes'))parts.push('Leveling jack issue');if(/deflated|blown|collapsed/i.test(JSON.stringify(f.damageDetails||{}))&& !parts.some(x=>/airbag|suspension/i.test(x)))parts.push('Deflated air suspension');if(val('motorhomeSlidesIn')==='No'||val('trailerSlidesIn')==='No')parts.push('Slides extended');const tires=picked('tire').filter(x=>!/^(good|normal|yes|no|unknown)$/i.test(x));if(tires.length)parts.push('Tire condition: '+tires.join(', ')+' '+picked('position').join(', '));const access=find('#access-preview').textContent;if(access){for(const item of access.split(' · ')){if(!/waiver/i.test(item)&&/winch|recovery|obstruction|restricted|blocked/i.test(item)&&!/:\s*(no|none|not required)\s*$/i.test(item))parts.push(item);}}const clean=[...new Set(parts)].filter(x=>x&&!/^(unknown|unverified|pending)$/i.test(x));return clean.length?clean.join('; ')+'.':'';};
   const recovery=document.createElement('details');
   recovery.innerHTML='<summary>Recovery charges · Optional</summary><p>Extra trucks use normal TPG and overage approval. Only enter verified additional charges once.</p><label>Verified recovery ($)<input id="recovery-amount" type="number" min="0" step="0.01"></label><label>What was verified?<input id="recovery-reason" maxlength="150"></label>';
   find('#access-preview').before(recovery);
@@ -466,6 +484,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const fieldFlags=()=>{
     if($('#tp-unit-kind').value==='boat')return [];
     const out=[];
+    if(waiver())out.push(waiverText);
     if(issue(/suspension|frame|structural/i))out.push('Review suspension or structural damage and hauling needs');
     if(causes().includes('Seized axle'))out.push('Verify alternate lifting orientation with vendor');
     if(causes().includes('Locked brakes')&&(has('brake','Hydraulic')||val('airBrakes')==='No'))out.push('Locked hydraulic brakes · review equipment');
@@ -483,6 +502,8 @@ document.addEventListener('DOMContentLoaded', () => {
     followSync();
     syncWheels();
     status.textContent = '';
+    find('#residential-details').hidden=!residential();
+    find('#res-driveway').hidden=resValue('res-location')!=='Driveway';
     const [ground] = selected('ground'), [access] = selected('access');
     const soft = ['Gravel','Grass','Dirt','Mud','Other'].includes(ground);
     const blocked = ['Limited access','Inaccessible'].includes(access);
@@ -498,6 +519,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const [winch] = selected('winch');
     const lines = [
+      ...residentialNotes(),
       ground && 'Surface: '+ground, ...selected('stuck-state'),
       feet.value && feet.validity.valid && feet.value+' ft from solid ground',
       winch && 'Winching to solid ground: '+winch,
@@ -510,6 +532,7 @@ document.addEventListener('DOMContentLoaded', () => {
     find('#copy-draft').hidden = $('#tp-unit-kind').value !== 'standard';
   }
   panel.addEventListener('input',update);
+  document.addEventListener('change',e=>{if(e.target.id==='sceneType')update();});
   async function copy(includeVcr) {
     const notes = $('.script-output')?.value.trim();
     if (includeVcr && !notes) { status.textContent = 'No VCR notes yet. Copy access notes separately.'; return; }
