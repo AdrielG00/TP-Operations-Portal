@@ -1,0 +1,127 @@
+name: Install and Deploy V13 Residential Safeguards (partial)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply V13 residential safeguards
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYINSTALL'
+          from pathlib import Path
+          import re
+          p=Path('site/assets/live-call.js');s=p.read_text()
+          def replace(old,new):
+           global s
+           assert s.count(old)==1, 'Unexpected source: '+old[:100]
+           s=s.replace(old,new,1)
+          replace('<div id="ground"></div>','<div id="residential-details" hidden><div id="res-location"></div><div id="res-driveway" hidden><div id="res-orientation"></div><div id="res-front"></div><div id="res-rear"></div></div><div id="res-power"></div><div id="res-entry"></div></div><div id="ground"></div>')
+          anchor="  choices('ground',"
+          assert s.count(anchor)==1
+          s=s.replace(anchor,r"""  const residential=()=>ers&&/residen|home|house/i.test(val('sceneType')||'');
+            choices('res-location','Where is the unit on the property?', ['Driveway','Garage','Side of house','Backyard','Front yard','Street','Other']);
+            choices('res-orientation','How is the unit parked?', ['Nosed in','Backed in','Sideways','Unknown']);
+            choices('res-front','Is the front accessible for hookup?', ['Yes','No','Unknown']);
+            choices('res-rear','Is the rear accessible for hookup?', ['Yes','No','Unknown']);
+            choices('res-power','Can the unit safely reposition under its own power?', ['Yes','No','Unknown']);
+            choices('res-entry','Will towing equipment enter the property beyond normal driveway or street access?', ['Yes','No','Unknown']);
+            const resValue=id=>selected(id)[0]||'';
+            const waiver=()=>residential()&&(resValue('res-entry')==='Yes'||(resValue('res-entry')!=='No'&&['Grass','Dirt','Mud'].includes(resValue('ground'))&&resValue('access')==='Accessible'));
+            const waiverText='Property Liability Waiver Required — submit property damage liability waiver to customer prior to service.';
+            function residentialNotes(){
+              if(!residential())return [];
+              const loc=resValue('res-location'),drive=loc==='Driveway';
+              const notes=[loc&&'Residential location: '+loc,drive&&resValue('res-orientation')&&'Orientation: '+resValue('res-orientation'),drive&&resValue('res-front')&&'Front access: '+resValue('res-front'),drive&&resValue('res-rear')&&'Rear access: '+resValue('res-rear'),resValue('res-power')&&'Can reposition under power: '+resValue('res-power')];
+              if(drive&&resValue('res-front')==='No'&&resValue('res-power')==='No')notes.push('Potential repositioning / winching if front hookup required');
+              if(waiver())notes.push(waiverText);
+              return notes.filter(Boolean);
+            }
+            choices('ground',""",1)
+          replace('    const out=[];\n    if(issue(/suspension','    const out=[];\n    if(waiver())out.push(waiverText);\n    if(issue(/suspension')
+          replace("    const [ground] = selected('ground'), [access] = selected('access');","    find('#residential-details').hidden=!residential();\n    find('#res-driveway').hidden=resValue('res-location')!=='Driveway';\n    const [ground] = selected('ground'), [access] = selected('access');")
+          replace('    const lines = [\n      ground','    const lines = [\n      ...residentialNotes(),\n      ground')
+          # Keep waiver internal, never in vendor call script.
+          s=s.replace("if(/winch|recovery|obstruction|restricted|blocked/i.test(item)","if(!/waiver/i.test(item)&&/winch|recovery|obstruction|restricted|blocked/i.test(item)")
+          # Scene changes refresh the existing notes and flags.
+          replace("  panel.addEventListener('input',update);","  panel.addEventListener('input',update);\n  document.addEventListener('change',e=>{if(e.target.id==='sceneType')update();});")
+          p.write_text(s)
+          for name in ['ers-unit','specialty-unit']:
+           p=Path('site/cheat')/name/'unit.js';s=p.read_text();assert '9e3' in s or '1e4' in s
+           s=re.sub(r'(?<=>)9e3\b','1e4',s);p.write_text(s)
+          for name in ['ers.html','specialty.html']:
+           p=Path('site')/name;s=p.read_text();s=re.sub(r'(assets/live-call\.js)(?:\?v=[^"\s]+)?',r'\1?v=13-residential',s);s=re.sub(r'(cheat/[^/]+/unit\.js)(?:\?v=[^"\s]+)?',r'\1?v=13-residential',s);p.write_text(s)
+          PYINSTALL
+          node --check site/assets/ppw-import.mjs
+      - name: Validate current portal
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in site/index.html site/ers.html site/specialty.html site/specialty-disclaimer.html site/assets/guided-workflow.js site/assets/guided-workflow.css site/assets/saved-moves.js site/assets/zip-locations.js site/assets/vendor-sourcing.js site/assets/priority-vendors.js; do
+            test -s "$f"
+          done
+          find site/assets -type f -name '*.js' -print0 | xargs -0 -r -n 1 node --check
+          node --check site/cheat/ers-unit/unit.js
+          node --check site/cheat/specialty-unit/unit.js
+          python3 - <<'PY'
+          from pathlib import Path
+          from html.parser import HTMLParser
+          from urllib.parse import urlsplit, unquote
+          class Check(HTMLParser):
+              def __init__(self, page):
+                  super().__init__(); self.page = page; self.errors = []; self.guided = False
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == 'script': ref = attrs.get('src', '')
+                  elif tag == 'link' and 'stylesheet' in attrs.get('rel', '').split(): ref = attrs.get('href', '')
+                  else: return
+                  u = urlsplit(ref)
+                  if not u.path or u.scheme or u.netloc or u.path.startswith('/'): return
+                  path = self.page.parent / unquote(u.path)
+                  if not path.is_file(): self.errors.append(ref)
+                  if tag == 'script' and path.name == 'guided-workflow.js': self.guided = True
+          for name in ['index.html', 'ers.html', 'specialty.html', 'specialty-disclaimer.html']:
+              p = Path('site') / name
+              c = Check(p); c.feed(p.read_text(encoding='utf-8'))
+              assert not c.errors, f'{name}: missing assets {c.errors}'
+              if name in ['ers.html', 'specialty.html']:
+                  assert c.guided, f'{name}: guided workflow script missing'
+          print('Current portal files and local script/style references validated.')
+          PY
+      - name: Commit V13 residential safeguards
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- site
+          # Existing explicit staging list retained.
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Apply V13 residential safeguards'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy current site
+        id: deployment
+        uses: actions/deploy-pages@v4
+
