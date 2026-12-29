@@ -86,3 +86,23 @@
 .ers-workspace .ers-assessment[data-assessment="review"]{background:#fff5dc;border-color:#d5a250;color:#754b06}
 .ers-workspace .ers-assessment[data-assessment="standard"]{background:#e9f5ee;border-color:#9fc9ab;color:#154a2a}
 .ers-workspace .condition-derived{display:none!important}
+
+/* ERS: display the same quote total used by the header and vendor script,
+   with editable recovery and labor immediately below the equipment summary. */
+#ers-shared-notes #ers-tpg-breakdown{margin:12px 0 8px;padding:11px 12px;background:#f5f9fc;border:1px solid #d8e3ec;border-radius:8px}
+#ers-tpg-breakdown h3{font-size:14px;margin:0 0 8px;color:#173750}
+#ers-tpg-breakdown p{font-size:13px;color:#536b7c;margin:0}
+#ers-tpg-breakdown dl{margin:0;font-size:13px;font-variant-numeric:tabular-nums}
+#ers-tpg-breakdown dl>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;margin:5px 0}
+#ers-tpg-breakdown dt{min-width:0;overflow-wrap:anywhere}
+#ers-tpg-breakdown dd{margin:0;white-space:nowrap;text-align:right}
+#ers-tpg-breakdown .tpg-total{margin:8px 0 0;padding-top:8px;border-top:1px solid #c6d5e1;font-size:14px;color:#173750;font-weight:750}
+#ers-shared-notes #ers-quote-adjustments>details{margin:8px 0!important;padding:10px;border:1px solid #d5e1eb;border-radius:7px;background:#fff}
+#ers-quote-adjustments summary{font-size:14px;cursor:pointer;font-weight:650}
+#ers-quote-adjustments p,#ers-quote-adjustments small{font-size:12px;line-height:1.4}
+#ers-quote-adjustments label{font-size:13px;margin-top:7px}
+#ers-quote-adjustments #winch strong{display:block;font-size:13px;margin:8px 0 6px}
+#ers-quote-adjustments #winch button{width:auto;margin:2px 5px 2px 0;padding:6px 9px;font-size:13px}
+#ers-quote-adjustments #winch button[aria-pressed=false]{background:#fff;color:#173750;border:1px solid #99aebe}
+#ers-quote-adjustments #winch button[aria-pressed=true]{background:#0759ce;color:white;border:1px solid #0759ce}
+#ers-quote-adjustments #tp-labor-options label{font-weight:500;line-height:1.4}

@@ -719,7 +719,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const prompts = ers ? [
     'Verify the existing service request and vehicle condition.',
     'Where is the unit, and can a vendor reach it?',
-    'Can you reach the unit and hook up there? What’s your ETA and total price?',
+    '',
     'Review coverage and any out-of-pocket amount before confirming.',
     'Read the dispatch disclaimer and copy the confirmed notes.'
   ] : [
@@ -728,10 +728,12 @@ document.addEventListener('DOMContentLoaded', () => {
     'Review the client quote and confirm the next step before placing the move on hold.'
   ];
   stages.forEach((stage,i) => {
-    const cue = document.createElement('p');
-    cue.className = 'call-cue';
-    cue.textContent = prompts[i];
-    stage.prepend(cue);
+    if(prompts[i]){
+      const cue=document.createElement('p');
+      cue.className='call-cue';
+      cue.textContent=prompts[i];
+      stage.prepend(cue);
+    }
     const next = [...stage.querySelectorAll('.tp-guided-actions button')].find(b => b.textContent === 'Next');
     if (next) next.textContent = 'Next · '+(ers?['Scene Verification','Vendors','Coverage','Dispatch']:['Vendors','Quote'])[i];
   });
@@ -798,7 +800,7 @@ document.addEventListener('DOMContentLoaded', () => {
   find('#access-preview').before(check);
   // Keep the internal notes separate from vendor-facing wording.
   const rail=ers?$('#ers-shared-notes'):document.createElement('div');
-  rail.innerHTML=ers?'<h2>Verification Notes</h2><div class="shared-metrics"></div><label for="shared-vcr-text">VCR notes</label><textarea id="shared-vcr-text" rows="7" readonly></textarea><section id="shared-scene-section" hidden><label for="shared-scene-text">Scene notes</label><textarea id="shared-scene-text" rows="5" readonly></textarea></section><div class="shared-copy"><button type="button" id="shared-copy-vcr">Copy VCR</button><button type="button" id="shared-copy-scene" hidden>Copy scene</button><button type="button" id="shared-copy-combined" hidden>Copy combined notes</button><span role="status"></span></div>':'<span role="status"></span>';
+  rail.innerHTML=ers?'<h2>Verification Notes</h2><div class="shared-metrics"></div><section id="ers-tpg-breakdown" aria-label="TPG breakdown"><h3>TPG breakdown</h3><p class="tpg-pending">TPG pending.</p><dl hidden></dl></section><section id="ers-quote-adjustments" aria-label="Recovery and additional labor"></section><label for="shared-vcr-text">VCR notes</label><textarea id="shared-vcr-text" rows="7" readonly></textarea><section id="shared-scene-section" hidden><label for="shared-scene-text">Scene notes</label><textarea id="shared-scene-text" rows="5" readonly></textarea></section><div class="shared-copy"><button type="button" id="shared-copy-vcr">Copy VCR</button><button type="button" id="shared-copy-scene" hidden>Copy scene</button><button type="button" id="shared-copy-combined" hidden>Copy combined notes</button><span role="status"></span></div>':'<span role="status"></span>';
   if(ers){
     // Keep a single stable set of DOM nodes. React continues to own its VCR and editor.
     const metrics=rail.querySelector('.shared-metrics');
@@ -817,6 +819,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function showRail(){
     if(!ers)return;
+    window.TPERS.renderTPGBreakdown();
     const output=native.querySelector('.verification-output'),boat=$('#tp-unit-kind').value==='boat';
     const summary=[...(output?.querySelectorAll('.summary-item')||[])].map(item=>item.querySelector(':scope > strong')?.textContent||'Pending');
     const values=boat?[liveUnit?.unit||'Boat',liveUnit?.pullable?'Towable':'Review handling',liveUnit?.equipment||'Pending',liveUnit?.logistics||'Pending']:summary;
@@ -833,7 +836,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const summary=document.createElement('summary');
   vendorFold.append(summary);
   if(ers)vendorFold.hidden=true;
-  stages[ers?2:1].querySelector('.call-cue').after(vendorFold);
+  if(ers)stages[2].prepend(vendorFold);
+  else stages[1].querySelector('.call-cue').after(vendorFold);
   function accessSummary(){
     const line=find('#access-preview').textContent;
     put(summary,line?'Scene details · '+sceneVendor.join(' · '):'Review scene details · Optional');
@@ -864,8 +868,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!ers){panel.remove();vendorFold.hidden=true;return;}
     const sceneHost=$('#ers-scene');
     if(panel.parentNode!==sceneHost)sceneHost.querySelector('#tp-accident').before(panel);
-    const sourcing=$('#ers-sourcing');
-    if(recovery.parentNode!==sourcing)sourcing.querySelector('#tp-additional-labor').before(recovery);
+    const adjustments=$('#ers-quote-adjustments'),labor=$('#tp-additional-labor');
+    if(recovery.parentNode!==adjustments)adjustments.append(recovery);
+    if(labor.parentNode!==adjustments)adjustments.append(labor);
     update();
   }
   window.addEventListener('tp-workflow-stage',place);
@@ -908,6 +913,7 @@ document.addEventListener('DOMContentLoaded', () => {
     organize();
     window.TPGuided.show(stage);
     const node=$(target);
+    if(node?.tagName==='DETAILS')node.open=true;
     if(node && node.getClientRects().length)node.scrollIntoView({block:'center'});
   }
   const semiBox=document.createElement('section');

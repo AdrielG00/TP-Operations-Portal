@@ -86,7 +86,13 @@ function damageFlags(unit,extra={}){
  if(disabledEnds.length&&!tire.length&&!nativeTires.length&&!axleDamage.length&&!seized)add(disabledEnds.join(' / ')+' axle or tires disabled');
  return parts;
 }
-root.TPERS={coverage,goal,over,financialLines,vendorScript,damageFlags};
+// A display-only reconciliation of the rate already used by the quote and coverage.
+function tpgBreakdown(base,labor,priced,total){
+ if(!priced||!Number.isFinite(base)||base<=0||!Number.isFinite(total)||total<=0)return null;
+ const rows=[{label:'Base TPG (before add-ons)',amount:base},...(labor?.lines||[]).map(x=>({label:x.label,amount:x.cost,addOn:true}))];
+ return {rows,total};
+}
+root.TPERS={coverage,goal,over,financialLines,vendorScript,damageFlags,tpgBreakdown};
 if(typeof document==='undefined'||!document.getElementById('ers-vcr'))return;
 const e=id=>document.getElementById(id),v=id=>e(id).value.trim(),n=id=>v(id)===''?NaN:Number(v(id)),check=id=>e(id).checked,set=(id,t)=>e(id).textContent=t;
 let vcrUnit=null,unit=null,serial=0,selected=null,rows=[],lastFinanceScope=null,lastQuoteScope=null,lastEquipmentScope=null,lastPaymentScope=null,finance=null,ready=false;
@@ -94,6 +100,24 @@ const boatFields=['ers-boat-equipment','ers-boat-dims','ers-boat-plan'];
 const fields=['ers-verified','ers-approval','ers-extra-ok','ers-paid','ers-profit-ok'];
 const savedIds=['ers-move','ers-pickup','ers-dropoff','ers-plan','ers-state','ers-ars-manual','ers-manual','ers-manual-extra'];
 const emptyUnit={valid:false,miles:0,tpg:0};
+let currentBreakdown=null;
+root.TPERS.renderTPGBreakdown=()=>{
+ const host=e('ers-tpg-breakdown');
+ if(!host)return;
+ const signature=JSON.stringify(currentBreakdown);
+ if(host.dataset.signature===signature)return;
+ host.dataset.signature=signature;
+ const list=host.querySelector('dl'),pending=host.querySelector('.tpg-pending');
+ pending.hidden=!!currentBreakdown;list.hidden=!currentBreakdown;
+ const makeRow=({label,amount,addOn},total=false)=>{
+  const row=document.createElement('div');if(total)row.className='tpg-total';
+  const term=document.createElement('dt');term.textContent=label;
+  const value=document.createElement('dd');value.textContent=(addOn?'+':'')+money(amount);
+  row.append(term,value);return row;
+ };
+ list.replaceChildren(...(currentBreakdown?[...currentBreakdown.rows.map(row=>makeRow(row)),makeRow({label:'Total TPG',amount:currentBreakdown.total},true)]:[]));
+};
+
 function clearChecks(){fields.forEach(id=>{if(id!=='ers-approval')e(id).checked=false;});e('ers-disclaimer').value='';e('ers-copy-dispatch').disabled=true;}
 const hide=(id,val)=>e(id).hidden=val;
 const val=(r,k)=>r.node.querySelector(`[data-field="${k}"]`).value.trim();
@@ -138,7 +162,10 @@ function renderDisclaimer(chosen,missing){
  }));
 }
 function render(){
- unit=vcrUnit||emptyUnit;const laborResult=root.TPLabor.update(unit);unit={...unit,tpg:unit.tpg>0?unit.tpg+laborResult.total:unit.tpg,laborResult};const valid=!!(unit?.valid||unit?.pricingReady);const priced=valid&&Number.isFinite(unit.tpg)&&unit.tpg>0;
+ unit=vcrUnit||emptyUnit;const baseTPG=unit.tpg;const laborResult=root.TPLabor.update(unit);unit={...unit,tpg:unit.tpg>0?unit.tpg+laborResult.total:unit.tpg,laborResult};const valid=!!(unit?.valid||unit?.pricingReady);const priced=valid&&Number.isFinite(unit.tpg)&&unit.tpg>0;
+ currentBreakdown=tpgBreakdown(baseTPG,laborResult,priced,unit.tpg);
+ root.TPERS.renderTPGBreakdown();
+
  set('ers-vcr-status',unit.valid?'VCR complete.':unit.pricingReady?'Verification needed: '+(unit.missingVerification||[]).join(', '):unit.missingPricing?.length?'Complete '+unit.missingPricing.join(', ')+'.':'Complete the VCR.');
  set('ers-equipment',unit.equipment||'Pending');
  set('ers-tpg',priced?money(unit.tpg):'—');
