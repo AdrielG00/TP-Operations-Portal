@@ -29,3 +29,13 @@
 
 #ers-dispatch-requirements { margin: 8px 0 16px; padding-left: 22px; }
 .ers-workspace button.tp-stage-link { background: transparent; color: #173755; padding: 2px; text-decoration: underline; text-align: left; }
+
+
+/* Keep the React-owned scene input mounted for pricing and imports, but present it
+   exclusively through the dedicated scene tab. */
+.ers-workspace #ers-vcr .field-group:has(#sceneType){display:none!important}
+.ers-workspace #ers-scene .call-access{margin-top:8px}
+.ers-workspace #scene-photo-reminder{padding:10px;border-left:4px solid #b67512;background:#fff5dc;border-radius:4px}
+.ers-workspace #ers-scene [hidden]{display:none!important}
+.ers-workspace #scene-recovery{margin:12px 0;padding:12px;border:1px solid #bbcad9;border-radius:8px}
+.ers-workspace #scene-recovery [aria-pressed=true]{background:#0759ce;color:white}

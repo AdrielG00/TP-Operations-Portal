@@ -65,6 +65,7 @@ function conditionLines(t){
  return out;
 }
 function carrierDetails(t){return [sceneNames[t.sceneType]?'PICKUP\n'+sceneNames[t.sceneType]:'','VEHICLE CONDITION',...conditionLines(t)].filter(Boolean).join('\n');}
-function concise(t){const dims=[dimension(t.length)&&dimension(t.length)+' L',dimension(t.height)&&dimension(t.height)+' H'].filter(Boolean).join(' × ');return ['VEHICLE CONDITION REPORT',t.unitDescription||[t.vinYear,t.vinMake,t.vinModel].filter(Boolean).join(' '),dims,[t.serviceType==='tow'?'Tow':t.serviceType,Number(t.miles)>0?t.miles+' loaded miles':''].filter(Boolean).join(' — '),sceneNames[t.sceneType]?'PICKUP\n'+sceneNames[t.sceneType]:'','VEHICLE CONDITION',...conditionLines(t),t.dispatchType?'Equipment: '+t.dispatchType:''].filter(Boolean).join('\n');}
+function concise(t){const dims=[dimension(t.length)&&dimension(t.length)+' L',dimension(t.height)&&dimension(t.height)+' H'].filter(Boolean).join(' × ');return ['VEHICLE CONDITION REPORT',t.unitDescription||[t.vinYear,t.vinMake,t.vinModel].filter(Boolean).join(' '),dims,[t.serviceType==='tow'?'Tow':t.serviceType,Number(t.miles)>0?t.miles+' loaded miles':''].filter(Boolean).join(' — '),t.tpDepartment==='specialty'&&sceneNames[t.sceneType]?'PICKUP\n'+sceneNames[t.sceneType]:'','VEHICLE CONDITION',...conditionLines(t),t.dispatchType?'Equipment: '+t.dispatchType:''].filter(Boolean).join('\n');}
 root.TPPortalPolicy={dimension,standard,trailer,trailerQuote,concise,carrierDetails,ldFlatbedConflict,savings,over,pullable,isPullable,boatMinimum,target};
 })(typeof window==='undefined'?globalThis:window);
+

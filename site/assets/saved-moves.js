@@ -25,7 +25,7 @@ function snapshot(){
   return {
     number:numberInput.value.trim(),kind:el('tp-unit-kind').value,
     native:root.TPSavedNative.read(),boat:root.TPSavedBoat.read(),
-    workspace:root.TPSavedWorkspace.read(),stage:root.TPGuided?.stage()??0
+    workspace:root.TPSavedWorkspace.read(),stage:root.TPGuided?.stage()??0,...(department==='ers'?{sceneStageVersion:14}:{})
   };
 }
 function nativeAnswers(data){
@@ -139,7 +139,7 @@ el('tp-save-load').addEventListener('click',guarded(async()=>{
     oldNumber=id;
     active=id;
     deleted='';
-    root.dispatchEvent(new CustomEvent('tp-move-opened',{detail:{stage:data.stage}}));
+    root.dispatchEvent(new CustomEvent('tp-move-opened',{detail:{stage:data.stage,sceneStageVersion:data.sceneStageVersion}}));
     baseline=JSON.stringify(snapshot());
     message('Opened move '+id+'. Reconfirm payment and external approvals as applicable.');
   }finally{
@@ -177,3 +177,4 @@ root.addEventListener('storage',ev=>{
 });
 guarded(()=>refresh())();
 })(window);
+

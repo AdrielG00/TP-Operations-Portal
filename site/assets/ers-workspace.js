@@ -85,7 +85,7 @@ function render(){
  const delivery=root.TPZip?.location('ers-dropoff')||v('ers-dropoff')||'[delivery]';
  const rateConfirmed=unit.valid&&!unit.provisional;
  const rateLine=`The job pays ${money(unit.tpg)}.`;
- set('ers-guide',priced&&unit.equipment?`Hello, this is Transit Pros. Wondering if you have ${unit.equipment} available?\n\nIF YES:\nI have a ${unit.unit}${Number(unit.length)>0?', '+root.TPPortalPolicy.dimension(unit.length)+' long':''}${Number(unit.height)>0?' and '+root.TPPortalPolicy.dimension(unit.height)+' high':''}. ${root.TPERSCriticalDetails?.(unit)||''} It's going from ${pickup} to ${delivery} — ${unit.miles} loaded miles. ${rateLine} Are you interested in picking this one up?`:'Complete equipment and mileage in Intake & VCR to populate the script.');
+ set('ers-guide',priced&&unit.equipment?`Hello, this is Transit Pros. Wondering if you have ${unit.equipment} available?\n\nIF YES:\nI have a ${unit.unit}${Number(unit.length)>0?', '+root.TPPortalPolicy.dimension(unit.length)+' long':''}${Number(unit.height)>0?' and '+root.TPPortalPolicy.dimension(unit.height)+' high':''}. ${root.TPERSCriticalDetails?.(unit)||''} It's going from ${pickup} to ${delivery} — ${unit.miles} loaded miles. ${rateLine} Are you interested in picking this one up?`:'Complete equipment and mileage in Intake to populate the script.');
  set('ers-guide-warning',priced&&!rateConfirmed?'Verification needed: '+(unit.missingVerification||unit.missing||[]).join(', '):'');
  const details=unit.carrierDetails||unit.logistics||'';
  set('ers-carrier-details',details?'Carrier details\n'+details:'');
@@ -103,7 +103,7 @@ function render(){
  hide('ers-boat-confirm-row',!(valid&&unit.isBoat));
  const boatVerificationOK=!unit.isBoat||boatFields.slice(1).every(id=>!!v(id));
  const route=[pickup,delivery];
- const equipmentScope=JSON.stringify([unit.fingerprint,unit.equipment,route,chosenOK?val(chosen,'details'):null,...boatFields.map(id=>v(id))]);
+ const equipmentScope=JSON.stringify([unit.fingerprint,unit.equipment,root.TPSceneVendorNotes?.(),route,chosenOK?val(chosen,'details'):null,...boatFields.map(id=>v(id))]);
  const quoteScope=JSON.stringify([equipmentScope,unit.tpg,calcCost,chosenOK?rowETA(chosen):null,v('ers-move')]);
  const financeScope=JSON.stringify([equipmentScope,unit.tpg,calcCost,v('ers-move'),plan,calculated]);
  if(equipmentScope!==lastEquipmentScope){e('ers-verified').checked=false;lastEquipmentScope=equipmentScope;}
@@ -129,18 +129,18 @@ function render(){
  set('ers-finance',lines.join('\n'));
  const missing=[];
  if(!unit.valid||!unit.equipment)missing.push(['Complete VCR: '+((unit.missingVerification||unit.missing||[]).join(', ')||'identify the unit and equipment'),0]);
- if(!chosenOK)missing.push(['Enter vendor price, ETA and actual equipment',1]);
- if(needApproval&&!check('ers-approval'))missing.push(['Record external approval for the over-TPG quote',1]);
- if(!finance)missing.push(['Select and calculate applicable coverage',2]);
- if(belowTarget&&!check('ers-profit-ok'))missing.push([finance.profit<0?'Record management loss approval':'Record lead reduced-profit approval',2]);
- if(!boatVerificationOK)missing.push(['Enter loaded boat dimensions and handling / permit plan',2]);
+ if(!chosenOK)missing.push(['Enter vendor price, ETA and actual equipment',2]);
+ if(needApproval&&!check('ers-approval'))missing.push(['Record external approval for the over-TPG quote',2]);
+ if(!finance)missing.push(['Select and calculate applicable coverage',3]);
+ if(belowTarget&&!check('ers-profit-ok'))missing.push([finance.profit<0?'Record management loss approval':'Record lead reduced-profit approval',3]);
+ if(!boatVerificationOK)missing.push(['Enter loaded boat dimensions and handling / permit plan',3]);
  const equipmentConflict=chosenOK&&root.TPPortalPolicy.ldFlatbedConflict(unit,val(chosen,'details'));
- if(equipmentConflict)missing.push(['Resolve the LD flatbed and vendor equipment mismatch',1]);
+ if(equipmentConflict)missing.push(['Resolve the LD flatbed and vendor equipment mismatch',2]);
  const sameEquipment=chosenOK&&unit.valid&&unit.equipmentReviewed&&unit.equipment.trim().toLowerCase()===val(chosen,'details').toLowerCase();
  e('ers-verified').closest('label').hidden=!!sameEquipment||!!equipmentConflict;
- if(!equipmentConflict&&!sameEquipment&&!check('ers-verified'))missing.push(['Confirm appropriate equipment',2]);
- if(needExtra&&!check('ers-extra-ok'))missing.push(['Record additional funds approval',2]);
- if(needPaid&&!check('ers-paid'))missing.push(['Confirm OOP payment',2]);
+ if(!equipmentConflict&&!sameEquipment&&!check('ers-verified'))missing.push(['Confirm appropriate equipment',3]);
+ if(needExtra&&!check('ers-extra-ok'))missing.push(['Record additional funds approval',3]);
+ if(needPaid&&!check('ers-paid'))missing.push(['Confirm OOP payment',3]);
  ready=missing.length===0;
  renderDisclaimer(chosen,missing);
  renderGuidance(priced,calcCost,plan);
@@ -157,6 +157,8 @@ function render(){
   root.TPLabor.note(laborResult)
  ]:[];
  e('ers-oop-note').value=moveNotes.filter(Boolean).join('\n');
+ e('ers-scene-note').value=root.TPSceneNotes?.()||'';
+ e('ers-combined-note').value=[root.TPVCRNotes?.()||e('ers-vcr-note').value,e('ers-scene-note').value].filter(Boolean).join('\n');
  for(const button of document.querySelectorAll('[data-copy]')){const target=button.dataset.copy;button.disabled=target==='ers-guide'?!priced||!unit.equipment:target==='ers-disclaimer'?!ready:!e(target).value;}
  }
  root.addEventListener('tp-ers-unit',ev=>{vcrUnit=ev.detail;render();});
@@ -204,3 +206,4 @@ function render(){
  root.TPLabor.mount(e('ers-coverage'),render);
  addVendor();
 })(typeof window==='undefined'?globalThis:window);
+

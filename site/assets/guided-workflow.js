@@ -2,7 +2,7 @@
 'use strict';
 const e=id=>document.getElementById(id);
 const ers=!!e('ers-vcr');
-const titles=ers?['Intake & VCR','Vendor Sourcing','Coverage & OOP','Dispatch Disclaimer']:
+const titles=ers?['Intake','Scene Verification','Vendor Sourcing','Coverage & OOP','Dispatch']:
   ['Intake & VCR','Vendor Sourcing','Client Quote'];
 
 function details(label,node){
@@ -33,14 +33,18 @@ let screens;
 if(ers){
   const coverage=e('ers-coverage'), sourcing=e('ers-sourcing'), dispatch=e('ers-dispatch');
   const confirmations=e('ers-confirmations');
-  coverage.append(e('tp-additional-labor'),confirmations);
+  coverage.append(confirmations);
+  sourcing.prepend(e('tp-additional-labor'));
   sourcing.append(e('ers-approval-row'));
   e('ers-vendors').after(e('tp-vendor-maps'));
-  screens=[stage(e('ers-vcr')),stage(sourcing),stage(coverage),stage(dispatch,e('ers-notes'))];
+  const scene=document.createElement('section');
+  scene.id='ers-scene';scene.className='ers-panel';scene.innerHTML='<h2>2. Scene Verification</h2>';
+  sourcing.before(scene);
+  screens=[stage(e('ers-vcr')),stage(scene),stage(sourcing),stage(coverage),stage(dispatch,e('ers-notes'))];
 
   // Accident response is an independent tool that can be opened from every stage.
   const accident=e('tp-accident');
-  nav.before(e('tp-accident-toggle').closest('.ers-panel'),accident);
+  scene.append(e('tp-accident-toggle').closest('.ers-panel'),accident);
   const copyStatus=e('ers-copy-status');
   nav.before(copyStatus);
 }else{
@@ -117,7 +121,9 @@ function show(index,focus=false){
 }
 root.TPGuided={stage:()=>current,show:index=>show(index,true)};
 root.addEventListener('tp-move-opened',ev=>{
-  const index=Math.min(Math.max(Math.trunc(Number(ev.detail.stage))||0,0),screens.length-1);
+  let savedIndex=Math.trunc(Number(ev.detail.stage))||0;
+  if(ers&&!ev.detail.sceneStageVersion&&savedIndex>0)savedIndex++;
+  const index=Math.min(Math.max(savedIndex,0),screens.length-1);
   show(index,true);
 });
 for(const event of ['tp-ers-reset','tp-specialty-reset'])root.addEventListener(event,()=>show(0));
@@ -127,3 +133,4 @@ document.addEventListener('click',ev=>{
 });
 show(0);
 })(window);
+
