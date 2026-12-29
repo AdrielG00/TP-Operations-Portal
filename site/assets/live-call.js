@@ -178,8 +178,8 @@ document.addEventListener('DOMContentLoaded', () => {
     organize();
     showRail();
     syncWheels();
-    scriptSync();
     followSync();
+    scriptSync();
     syncAssessment();
     heightSearch();
     for (const label of native.querySelectorAll('label[for]')) {
@@ -548,7 +548,6 @@ document.addEventListener('DOMContentLoaded', () => {
       group?.classList.toggle('condition-derived',Object.hasOwn(derived,id)||redundantHaul);
     }
   }
-  if(ers)window.TPERSCriticalDetails=unit=>{let f={};try{f=JSON.parse(unit.fingerprint||'{}')}catch{};const parts=[];for(const [k,v] of Object.entries(f.damageDetails||{}))if(v&&!/^(no|unknown|good|n\/a)$/i.test(String(v)))parts.push(String(v));if(!parts.length&&unit.description&&!/^(mechanical|cosmetic|suspension|unknown|pending)$/i.test(unit.description))parts.push(unit.description);if(f.brakesLocked==='Yes'||causes().includes('Locked brakes'))parts.push((f.airBrakes==='Yes'||has('brake','Air'))?'Locked air brakes':'Locked brakes');if(f.axlesRolling==='No')parts.push('Axles do not roll');if(has('tag','Yes'))parts.push('Equipped with a tag axle');if(has('attached','Yes'))parts.push('Attached asset: '+(val('second-name')||'details to confirm'));if(has('jacks','Yes'))parts.push('Leveling jack issue');if(/deflated|blown|collapsed/i.test(JSON.stringify(f.damageDetails||{}))&& !parts.some(x=>/airbag|suspension/i.test(x)))parts.push('Deflated air suspension');if(val('motorhomeSlidesIn')==='No'||val('trailerSlidesIn')==='No')parts.push('Slides extended');const tires=picked('tire').filter(x=>!/^(good|normal|yes|no|unknown)$/i.test(x));if(tires.length)parts.push('Tire condition: '+tires.join(', ')+' '+picked('position').join(', '));if(has('suspension','Both'))parts.push('Suspension damage at both ends');if(has('resting','No'))parts.push('Unit not resting on its tires');if(causes().includes('Seized axle'))parts.push('Seized axle');parts.push(...sceneVendor);const clean=[...new Set(parts)].filter(x=>x&&!/^(unknown|unverified|pending)$/i.test(x));return clean.length?clean.join('; ')+'.':'';};
   const recovery=document.createElement('details');
   recovery.id='scene-recovery';
   recovery.innerHTML='<summary>Recovery charges · Optional</summary><div id="winch"></div><p>Extra trucks use normal TPG and overage approval. Only enter verified additional charges once.</p><label>Verified recovery ($)<input id="recovery-amount" type="number" min="0" step="0.01"></label><label>What was verified?<input id="recovery-reason" maxlength="150"></label>';
@@ -756,29 +755,42 @@ document.addEventListener('DOMContentLoaded', () => {
   stages[0].querySelector('.call-cue').after(shortcuts);
   const guide=$(ers?'#ers-guide':'#sq-guide');
   const originalCopy=$(ers?'[data-copy="ers-guide"]':'#sq-copy-guide');
-  const addendum=document.createElement('p');
-  addendum.className='access-script';
-  guide.after(addendum);
-  const withAccess=document.createElement('button');
-  withAccess.type='button';
-  withAccess.textContent='Copy script + access';
-  originalCopy.after(withAccess);
+  const addendum=ers?$('#ers-quote-flags'):document.createElement('p');
+  if(!ers){addendum.className='access-script';guide.after(addendum);}
+  const withAccess=ers?$('#ers-copy-damage-flags'):document.createElement('button');
+  if(!ers){withAccess.type='button';withAccess.textContent='Copy vendor brief';originalCopy.after(withAccess);}
   const feedback=document.createElement('span');
   feedback.setAttribute('role','status');
   withAccess.after(feedback);
+  let quoteFlags=[];
   function scriptSync(){
-    const line=[wheelNote(),detailNotes(),ers?window.TPSceneVendorNotes():find('#access-preview').textContent].filter(Boolean).join(' · ');
+    if(ers){
+      const standard=$('#tp-unit-kind').value==='standard'&&!!$('#ers-damage-gate');
+      const active=(id,value)=>!!fields9[id]&&!fields9[id].row.hidden&&has(id,value);
+      const extra=standard?{
+        condition:{rolling:answer()||'',causes:causes(),suspension:fields9.suspension.row.hidden?'':picked('suspension')[0]||'',resting:fields9.resting.row.hidden?'':picked('resting')[0]||'',tire:fields9.tire.row.hidden?'':picked('tire')[0]||'',positions:fields9.position.row.hidden?[]:picked('position'),spare:fields9.spare.row.hidden?'':picked('spare')[0]||''},
+        airBrakes:active('brake','Air'),deflated:active('air','Yes'),noPower:active('power','No'),jacks:active('jacks','Yes'),trailerBrakes:active('trailerbrake','No'),trailerLights:active('lights','No')
+      }:{};
+      const next=liveUnit?window.TPERS.damageFlags(liveUnit,extra):[];
+      if(JSON.stringify(next)!==JSON.stringify(quoteFlags)){
+        quoteFlags=next;
+        addendum.querySelector('ul').replaceChildren(...quoteFlags.map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));
+      }
+      if(addendum.hidden!==!quoteFlags.length)addendum.hidden=!quoteFlags.length;
+      if(withAccess.hidden!==!quoteFlags.length)withAccess.hidden=!quoteFlags.length;
+      return;
+    }
     const carrier=$('#tp-unit-kind').value==='standard'?liveUnit?.carrierDetails:'';
-    put(addendum,ers?[line?line.split(' · ').filter(x=>!/:\s*(No|Unknown|Unverified)\s*$/i.test(x)&&!/Wrecker access: Accessible/i.test(x)).map(x=>x.replace(/^Surface: /i,'').replace(/^Resting on tires: Yes$/i,'Resting on tires')).join(' · '):'',carrier].filter(Boolean).join('\n'):carrier||'');
-    put(withAccess,'Copy vendor brief');
+    put(addendum,carrier||'');
     if(withAccess.hidden!==!addendum.textContent) withAccess.hidden=!addendum.textContent;
     if(withAccess.disabled!==originalCopy.disabled) withAccess.disabled=originalCopy.disabled;
   }
   new MutationObserver(scriptSync).observe(originalCopy,{attributes:true,attributeFilter:['disabled']});
   withAccess.onclick=async()=>{
-    if(originalCopy.disabled)return;
-    try {await navigator.clipboard.writeText(ers?addendum.textContent:guide.textContent+'\n'+addendum.textContent);put(feedback,' Copied.');}
-    catch {put(feedback,' Select the script and pickup details to copy manually.');}
+    if(ers?!quoteFlags.length:originalCopy.disabled)return;
+    const text=ers?quoteFlags.map(x=>'• '+x).join('\n'):guide.textContent+'\n'+addendum.textContent;
+    try {await navigator.clipboard.writeText(text);put(feedback,' Copied.');}
+    catch {put(feedback,' Clipboard unavailable. Select and copy the text manually.');}
   };
   const check=document.createElement('p');
   check.className='call-check';

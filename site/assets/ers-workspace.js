@@ -24,7 +24,69 @@ function financialLines(finance,cost,plan){
  return [`VQ - ${money(cost)}`,...(finance.profit===null?[]:[`TP Profit - ${money(finance.profit)}`]),
   ...(covered?[`Coverage - ${covered}`]:[]),`CC Fee 3.5% - ${money(finance.fee)}`,`Total OOP - ${money(finance.total)}`];
 }
-root.TPERS={coverage,goal,over,financialLines};
+function fingerprint(unit){try{return JSON.parse(unit?.fingerprint||'{}')||{};}catch{return {};}}
+function vendorScript(unit,pickup,delivery){
+ const f=fingerprint(unit),boat=unit.boatData||{},dim=root.TPPortalPolicy.dimension;
+ const typeNames={ld:'light-duty vehicle',md:'medium-duty vehicle',hd:'heavy-duty vehicle','md-rv':'medium-duty motorhome','hd-rv':'heavy-duty motorhome','diesel-pusher-rv':'diesel pusher','travel-trailer':'travel trailer',tractor:'tractor','semi-trailer':'semi trailer','semi-combination':'tractor and trailer'};
+ const name=unit.unit&&!/identity pending|^unknown$|^pending$/i.test(unit.unit)?String(unit.unit).trim():(typeNames[unit.vehicleType]||'unit');
+ const lengths=unit.isBoat?[dim(boat.length)&&dim(boat.length)+' long',dim(boat.beam)&&dim(boat.beam)+' wide',dim(boat.height)&&dim(boat.height)+' high',boat.position==='trailer'&&dim(boat.trailerLength)&&dim(boat.trailerLength)+' overall with trailer']:
+ [dim(unit.length||f.length)&&dim(unit.length||f.length)+' long',dim(unit.height||f.height)&&dim(unit.height||f.height)+' high',
+ ...(!Number(unit.length||f.length)&&f.tractorLength?[dim(f.tractorLength)+' tractor length']:[]),
+ ...(!Number(unit.height||f.height)&&f.tractorHeight?[dim(f.tractorHeight)+' tractor height']:[]),
+ ...(f.trailerLength?[dim(f.trailerLength)+' trailer length']:[]),...(f.trailerHeight?[dim(f.trailerHeight)+' trailer height']:[])];
+ const dimensions=lengths.filter(Boolean).join(', ');
+ const service=non(unit.serviceType)?{jump:'jump start',tire:'tire service',winch:'winch service'}[unit.serviceType]:'';
+ const handling=unit.isBoat&&unit.specializedBoat?[boat.loading!=='yes'?'Pickup loading required':'',boat.unloading!=='yes'?'Delivery offloading required':'',boat.permits==='yes'||unit.oversize?'Confirm any required permits and escorts in the all-in quote':''].filter(Boolean):[];
+ const route=service?'The unit is in '+pickup+'.':"It's going from "+pickup+' to '+delivery+' — '+unit.miles+' loaded miles.';
+ return ['Hello, this is Transit Pros. I have a '+name+(dimensions?', '+dimensions:'')+' that requires '+unit.equipment+(service?' for '+service:'')+'.',route,...handling.map(x=>x+'.'),'The job pays '+money(unit.tpg)+'. Are you available for this job?'].join('\n\n');
+}
+// Only confirmed damage or material disablement belongs here. Routine condition,
+// scene details, rates and generic internal flags remain in the verification notes.
+function damageFlags(unit,extra={}){
+ if(!unit||!unit.unit)return [];
+ const f=fingerprint(unit),boat=unit.boatData||{};
+ if(unit.isBoat)return [boat.hullDamage==='yes'?'Hull / structural damage: '+(boat.hullDetails||'reported'):'',boat.position==='trailer'&&boat.towability==='no'?'Trailer damage / disablement: '+(boat.trailerDamage||'reported'):''].filter(Boolean);
+ const c={...(f.tpCallCondition||{}),...(extra.condition||{})};
+ const causes=c.rolling==='Yes'&&Array.isArray(c.causes)?c.causes:[];
+ const yes=k=>f[k]==='Yes',no=k=>f[k]==='No',has=x=>causes.includes(x);
+ const desc=String(f.disablementDescription||unit.description||'');
+ const issue=re=>re.test(desc);
+ const parts=[],add=x=>{if(x&&!parts.includes(x))parts.push(x);};
+ if(c.resting==='No')add('Unit not resting on its tires');
+ const suspension=has('Suspension damage')||yes('suspensionDamage')||issue(/\bsuspension\b/i);
+ if(suspension)add('Suspension damage'+(['Front','Rear','Both'].includes(c.suspension)?' — '+(c.suspension==='Both'?'both ends':c.suspension.toLowerCase()+' end'):''));
+ const axleDamage=[['steerAxleDamage','steer'],['driveAxleDamage','drive'],['tagAxleDamage','tag']].filter(([k])=>yes(k)).map(([,v])=>v);
+ const seized=has('Seized axle')||issue(/\bseized axle\b/i);
+ if(seized||axleDamage.length)add([seized?'Seized axle':'',axleDamage.length?'Damaged axle(s): '+axleDamage.join(', '):''].filter(Boolean).join(' — '));
+ if(has('Locked brakes')||yes('brakesLocked')||issue(/\blocked brakes\b/i))add(yes('airBrakes')||extra.airBrakes?'Locked air brakes':'Locked brakes');
+ else if(issue(/\bbrakes?\b/i))add('Brake issue reported');
+ const tire=[];
+ if(['Flat','Shredded','Missing'].includes(c.tire))tire.push(c.tire==='Flat'?'Flat tire(s)':c.tire==='Shredded'?'Shredded tire(s)':'Missing tire(s)');
+ else if(issue(/\bflat tire\b/i))tire.push('Flat tire(s)');
+ if(has('Damaged wheel'))tire.push('Damaged wheel(s)');
+ if(has('Missing wheel'))tire.push('Missing wheel(s)');
+ const pos=Array.isArray(c.positions)?c.positions.filter(x=>x&&x!=='Unknown'):[];
+ const nativeTires=[['frontTireCondition','Front'],['rearTireCondition','Rear'],['tractorFrontTire','Tractor front'],['tractorRearTire','Tractor rear'],['trailerFrontTire','Trailer front'],['trailerRearTire','Trailer rear']].filter(([k])=>f[k]&&/not roadworthy|damaged|flat|missing|shredded|disabled/i.test(f[k])).map(([,label])=>label);
+ if(tire.length||nativeTires.length)add((tire.length?tire.join('; '):'Non-roadworthy tires')+(pos.length?' — '+(pos.includes('Multiple')?'multiple positions':pos.join(', ')):nativeTires.length?' — '+nativeTires.join(', '):'')+(c.tire==='Flat'&&c.spare==='No'?'; no usable spare':''));
+ if(extra.deflated)add('Air suspension deflated');
+ if(extra.noPower)add('No power to operate systems');
+ if(extra.jacks||yes('trailerJacksLowered'))add('Leveling jacks extended or damaged');
+ if(no('motorhomeSlidesIn')||no('trailerSlidesIn'))add('Slide-outs extended');
+ if(extra.trailerBrakes)add('Trailer brakes not working');
+ if(extra.trailerLights)add('Trailer lights not working');
+ if(yes('steeringDamage')||issue(/\bsteering\b/i))add('Steering damage / issue');
+ if(yes('drivelineDamage')||issue(/\b(driveline|driveshaft|drive shaft|transmission)\b/i))add('Driveline / transmission issue');
+ if(issue(/\b(frame|structural)\b/i)||f.components?.includes('Structural / Frame'))add('Structural / frame damage reported');
+ else if(issue(/\b(collision damage|accident damage)\b/i))add('Collision damage reported');
+ const ends=[['tractorFrontAxleRolling','Tractor front'],['tractorRearAxleRolling','Tractor rear'],['trailerAxlesRolling','Trailer']].filter(([k])=>no(k)).map(([,label])=>label);
+ if(ends.length)add(ends.join(', ')+' axle(s) do not roll');
+ else if((c.rolling==='Yes'||no('axlesRolling')||no('canRollInNeutral'))&&!causes.length&&!seized&&!yes('brakesLocked'))add('Wheels do not roll freely');
+ if(has('Other'))add('Other physical rolling restriction reported');
+ const disabledEnds=[['tpFront','Front'],['tpRear','Rear']].filter(([k])=>f[k]==='Disabled').map(([,label])=>label);
+ if(disabledEnds.length&&!tire.length&&!nativeTires.length&&!axleDamage.length&&!seized)add(disabledEnds.join(' / ')+' axle or tires disabled');
+ return parts;
+}
+root.TPERS={coverage,goal,over,financialLines,vendorScript,damageFlags};
 if(typeof document==='undefined'||!document.getElementById('ers-vcr'))return;
 const e=id=>document.getElementById(id),v=id=>e(id).value.trim(),n=id=>v(id)===''?NaN:Number(v(id)),check=id=>e(id).checked,set=(id,t)=>e(id).textContent=t;
 let vcrUnit=null,unit=null,serial=0,selected=null,rows=[],lastFinanceScope=null,lastQuoteScope=null,lastEquipmentScope=null,lastPaymentScope=null,finance=null,ready=false;
@@ -84,11 +146,8 @@ function render(){
  const pickup=root.TPZip?.location('ers-pickup')||v('ers-pickup')||'[pickup]';
  const delivery=root.TPZip?.location('ers-dropoff')||v('ers-dropoff')||'[delivery]';
  const rateConfirmed=unit.valid&&!unit.provisional;
- const rateLine=`The job pays ${money(unit.tpg)}.`;
- set('ers-guide',priced&&unit.equipment?`Hello, this is Transit Pros. Wondering if you have ${unit.equipment} available?\n\nIF YES:\nI have a ${unit.unit}${Number(unit.length)>0?', '+root.TPPortalPolicy.dimension(unit.length)+' long':''}${Number(unit.height)>0?' and '+root.TPPortalPolicy.dimension(unit.height)+' high':''}. ${root.TPERSCriticalDetails?.(unit)||''} It's going from ${pickup} to ${delivery} — ${unit.miles} loaded miles. ${rateLine} Are you interested in picking this one up?`:'Complete equipment and mileage in Intake to populate the script.');
+ set('ers-guide',priced&&unit.equipment?vendorScript(unit,pickup,delivery):'Complete equipment and mileage in Intake to populate the script.');
  set('ers-guide-warning',priced&&!rateConfirmed?'Verification needed: '+(unit.missingVerification||unit.missing||[]).join(', '):'');
- const details=unit.carrierDetails||unit.logistics||'';
- set('ers-carrier-details',details?'Carrier details\n'+details:'');
  for(const r of rows){const cost=rowCost(r),status=r.node.querySelector('[data-field=indicator]');let label='';if(priced&&Number.isFinite(cost)&&cost>0){label=cost<=unit.tpg?`${money(unit.tpg-cost)} at / below TPG`:over(cost,unit.tpg)?`${money(cost-unit.tpg)} over TPG — external approval required`:`${money(cost-unit.tpg)} over TPG — within agent authority`;status.className=cost<=unit.tpg?'ers-ok':over(cost,unit.tpg)?'ers-block':'ers-warn';}status.textContent=label;const radio=r.node.querySelector('[data-field=select]');radio.disabled=!complete(r);if(!radio.disabled)selected=r.id;else if(selected===r.id)selected=null;radio.checked=selected===r.id;}
  const chosen=rows.find(r=>r.id===selected),chosenOK=!!(chosen&&complete(chosen));set('ers-vendor-status',chosenOK?`Quote entered • ${money(rowCost(chosen))} • ${rowETA(chosen)} min`:'Enter the agreed vendor price, ETA and actual equipment.');
  const plan=v('ers-plan'),isARS=plan==='ars',rate=valid&&isARS?rates():null;
