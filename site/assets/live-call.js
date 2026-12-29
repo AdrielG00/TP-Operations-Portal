@@ -127,7 +127,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!grid) return;
     const parts = sections.map(()=>[]);
     for (const group of grid.children) {
-      if(group.classList.contains('flow-title') || (ers&&group.querySelector('#sceneType'))) continue;
+      if(group.classList.contains('flow-title') || group.classList.contains('condition-derived') || (ers&&group.querySelector('#sceneType'))) continue;
       const input = group.querySelector('input, select, textarea');
       let i = sections.findIndex(([,ids])=>ids.includes(input?.id));
       if (i<0) i = input ? 2 : 0;
@@ -180,6 +180,7 @@ document.addEventListener('DOMContentLoaded', () => {
     syncWheels();
     scriptSync();
     followSync();
+    syncAssessment();
     heightSearch();
     for (const label of native.querySelectorAll('label[for]')) {
       const prompt = questions[label.htmlFor];
@@ -473,7 +474,7 @@ document.addEventListener('DOMContentLoaded', () => {
   followup('resting','Is the unit resting on its tires?',yesNo,()=>issue(/suspension/i));
   followup('tire','What happened to the tire?',['Flat','Shredded','Missing'],()=>issue(/flat tire|tire damage|blowout/i));
   followup('position','Which positions are affected?',['Driver front','Passenger front','Driver rear','Passenger rear','Multiple'],()=>issue(/wheel|flat tire|tire damage|blowout/i),true);
-  followup('spare','Is a usable spare available?',yesNo,()=>has('tire','Flat')&&!$('#spareTireAvailable'));
+  followup('spare','Is a usable spare available?',yesNo,()=>has('tire','Flat')&&(ers||!$('#spareTireAvailable')));
   followup('brake','Which brakes does it use?',['Air','Hydraulic','Unknown'],()=>!$('#airBrakes')&&issue(/brakes/i));
   followup('power','Does the unit have power?',yesNo,()=>val('airBrakes')==='Yes'||has('brake','Air'));
   followup('air','Are the air bags deflated?',yesNo,()=>val('airSuspension')==='Yes');
@@ -499,7 +500,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if(!show)for(const b of groups[row.id])b.setAttribute('aria-pressed','false');
     }
     const ask=$('label[for="ers-damage-gate"]');
-    if(ask)put(ask,trailer()?'Can it be pulled safely? Check the hitch, tongue, frame, axles, wheels and tires.':'Is the unit safely towable without hauling?');
+    if(ask&&!ers)put(ask,trailer()?'Can it be pulled safely? Check the hitch, tongue, frame, axles, wheels and tires.':'Is the unit safely towable without hauling?');
     for(const id of ['height','tractorHeight','trailerHeight']){
       const f=$('#'+id);
       if(!f||f.parentElement.querySelector('.inch-pair'))continue;
@@ -529,7 +530,25 @@ document.addEventListener('DOMContentLoaded', () => {
       const tip=document.createElement('details');tip.className='call-hint';tip.innerHTML='<summary>Why ask?</summary>';tip.append(document.createTextNode(hint));box.append(tip);
     }
   }
-  if(ers)window.TPERSCriticalDetails=unit=>{let f={};try{f=JSON.parse(unit.fingerprint||'{}')}catch{};const parts=[];for(const [k,v] of Object.entries(f.damageDetails||{}))if(v&&!/^(no|unknown|good|n\/a)$/i.test(String(v)))parts.push(String(v));if(!parts.length&&unit.description&&!/^(mechanical|cosmetic|suspension|unknown|pending)$/i.test(unit.description))parts.push(unit.description);if(f.brakesLocked==='Yes'||causes().includes('Locked brakes'))parts.push((f.airBrakes==='Yes'||has('brake','Air'))?'Locked air brakes':'Locked brakes');if(f.axlesRolling==='No')parts.push('Axles do not roll');if(has('tag','Yes'))parts.push('Equipped with a tag axle');if(has('attached','Yes'))parts.push('Attached asset: '+(val('second-name')||'details to confirm'));if(has('jacks','Yes'))parts.push('Leveling jack issue');if(/deflated|blown|collapsed/i.test(JSON.stringify(f.damageDetails||{}))&& !parts.some(x=>/airbag|suspension/i.test(x)))parts.push('Deflated air suspension');if(val('motorhomeSlidesIn')==='No'||val('trailerSlidesIn')==='No')parts.push('Slides extended');const tires=picked('tire').filter(x=>!/^(good|normal|yes|no|unknown)$/i.test(x));if(tires.length)parts.push('Tire condition: '+tires.join(', ')+' '+picked('position').join(', '));parts.push(...sceneVendor);const clean=[...new Set(parts)].filter(x=>x&&!/^(unknown|unverified|pending)$/i.test(x));return clean.length?clean.join('; ')+'.':'';};
+  let assessmentSuspended=false,lastAssessmentSignature='',lastAssessmentFingerprint='',assessmentTimer;
+  function syncAssessment(){
+    if(!ers||!window.TPERSCondition||assessmentSuspended||$('#tp-unit-kind').value!=='standard'||!$('#ers-damage-gate'))return;
+    const state={rolling:answer()||'',causes:causes(),suspension:picked('suspension')[0]||'',resting:picked('resting')[0]||'',tire:picked('tire')[0]||'',positions:picked('position'),spare:picked('spare')[0]||''};
+    const signature=JSON.stringify(state);
+    let fingerprint={};try{fingerprint=JSON.parse(liveUnit?.fingerprint||'{}')}catch{}
+    const nativeFingerprint=liveUnit?.fingerprint||'';
+    if(signature!==JSON.stringify(fingerprint.tpCallCondition)&&(signature!==lastAssessmentSignature||nativeFingerprint!==lastAssessmentFingerprint)){
+      lastAssessmentSignature=signature;lastAssessmentFingerprint=nativeFingerprint;
+      window.dispatchEvent(new CustomEvent('tp-ers-condition',{detail:state}));
+    }
+    const derived=fingerprint.tpDerivedConditionFields||{};
+    for(const id of ['axlesRolling','brakesLocked','suspensionDamage','frontTireCondition','rearTireCondition','spareTireAvailable','steerAxleDamage','driveAxleDamage','tagAxleDamage','tpFront','tpRear']){
+      const group=$('#'+id)?.closest('.field-group');
+      const redundantHaul=fingerprint.tpConditionStatus==='haul'&&['axlesRolling','suspensionDamage','frontTireCondition','rearTireCondition','spareTireAvailable','steerAxleDamage','driveAxleDamage','tagAxleDamage','tpFront','tpRear'].includes(id);
+      group?.classList.toggle('condition-derived',Object.hasOwn(derived,id)||redundantHaul);
+    }
+  }
+  if(ers)window.TPERSCriticalDetails=unit=>{let f={};try{f=JSON.parse(unit.fingerprint||'{}')}catch{};const parts=[];for(const [k,v] of Object.entries(f.damageDetails||{}))if(v&&!/^(no|unknown|good|n\/a)$/i.test(String(v)))parts.push(String(v));if(!parts.length&&unit.description&&!/^(mechanical|cosmetic|suspension|unknown|pending)$/i.test(unit.description))parts.push(unit.description);if(f.brakesLocked==='Yes'||causes().includes('Locked brakes'))parts.push((f.airBrakes==='Yes'||has('brake','Air'))?'Locked air brakes':'Locked brakes');if(f.axlesRolling==='No')parts.push('Axles do not roll');if(has('tag','Yes'))parts.push('Equipped with a tag axle');if(has('attached','Yes'))parts.push('Attached asset: '+(val('second-name')||'details to confirm'));if(has('jacks','Yes'))parts.push('Leveling jack issue');if(/deflated|blown|collapsed/i.test(JSON.stringify(f.damageDetails||{}))&& !parts.some(x=>/airbag|suspension/i.test(x)))parts.push('Deflated air suspension');if(val('motorhomeSlidesIn')==='No'||val('trailerSlidesIn')==='No')parts.push('Slides extended');const tires=picked('tire').filter(x=>!/^(good|normal|yes|no|unknown)$/i.test(x));if(tires.length)parts.push('Tire condition: '+tires.join(', ')+' '+picked('position').join(', '));if(has('suspension','Both'))parts.push('Suspension damage at both ends');if(has('resting','No'))parts.push('Unit not resting on its tires');if(causes().includes('Seized axle'))parts.push('Seized axle');parts.push(...sceneVendor);const clean=[...new Set(parts)].filter(x=>x&&!/^(unknown|unverified|pending)$/i.test(x));return clean.length?clean.join('; ')+'.':'';};
   const recovery=document.createElement('details');
   recovery.id='scene-recovery';
   recovery.innerHTML='<summary>Recovery charges · Optional</summary><div id="winch"></div><p>Extra trucks use normal TPG and overage approval. Only enter verified additional charges once.</p><label>Verified recovery ($)<input id="recovery-amount" type="number" min="0" step="0.01"></label><label>What was verified?<input id="recovery-reason" maxlength="150"></label>';
@@ -692,7 +711,10 @@ document.addEventListener('DOMContentLoaded', () => {
     ...Object.fromEntries(Object.keys(groups).map(id => [id,selected(id)])),
     feet:feet.value, extra:extra.value,groundDescription:find('#ground-description').value,resOtherDescription:find('#res-other-description').value,charge:find('#recovery-amount').value,reason:find('#recovery-reason').value
   }});
-  saved.restore = data => { restore(data.pickupAccess);load(data); };
+  const oldPrepare=saved.prepare?.bind(saved);
+  if(ers)saved.prepare=()=>{assessmentSuspended=true;clearTimeout(assessmentTimer);assessmentTimer=setTimeout(()=>{assessmentSuspended=false;lastAssessmentSignature='';schedule();},6500);oldPrepare?.();};
+  saved.restore = data => {try{restore(data.pickupAccess);load(data);}finally{clearTimeout(assessmentTimer);assessmentSuspended=false;lastAssessmentSignature='';schedule();}};
+
 
   const stages = [...document.querySelectorAll('.tp-guided-stage')];
   const prompts = ers ? [
@@ -836,7 +858,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   window.addEventListener('tp-workflow-stage',place);
   window.addEventListener('tp-unit-kind-change',update);
-  window.addEventListener(ers?'tp-ers-reset':'tp-specialty-reset',() => {restore();place();});
+  window.addEventListener(ers?'tp-ers-reset':'tp-specialty-reset',() => {assessmentSuspended=false;lastAssessmentSignature='';restore();place();});
   place();
   // Keep the summary outside the scrolling stages and their form observers.
   const dock=document.createElement('aside');
@@ -1223,7 +1245,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     $('#ers-notes').append(b);
   }
-  if(ers)window.TPVCRNotes=()=>[$('#ers-vcr-note')?.value||liveUnit?.notes,wheelNote(),detailNotes(),pairNote].filter(Boolean).join('\n');
+  if(ers)window.TPVCRNotes=()=>[$('#ers-vcr-note')?.value||liveUnit?.notes,window.TPERSCondition?Object.keys(fields9).filter(k=>!['suspension','resting','tire','position','spare','diesel','engine'].includes(k)&&!fields9[k].row.hidden&&picked(k).length&&(!['tag','attached','jacks'].includes(k)||has(k,'Yes'))).map(k=>titles[k]+': '+picked(k).join(', ')).join(' · '):[wheelNote(),detailNotes()].filter(Boolean).join('\n'),pairNote].filter(Boolean).join('\n');
   panel.addEventListener('input',()=>{
     if($('#tp-unit-kind').value==='boat'){if(ers)window.TPLabor.refresh();return;}
     if(ers&&has('attached','Yes')&&!dual)switcher.children[2].click();

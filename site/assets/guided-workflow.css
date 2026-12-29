@@ -78,3 +78,11 @@
  #ers-guided-layout.notes-ready #ers-sourcing .ers-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr))}
 }
 @media(max-width:1049px){#ers-shared-notes{position:static;max-height:none;overflow:visible}}
+
+/* Read-only internal assessment comes after reported damage facts. */
+.ers-workspace .ers-assessment{order:99;margin:12px 0 0;padding:12px;border:1px solid #c8d8e4;background:#edf5fb;border-radius:8px}
+.ers-workspace .ers-assessment p{font-weight:700;margin:5px 0}
+.ers-workspace .ers-assessment[data-assessment="haul"]{background:#fff0ed;border-color:#d88877;color:#842c22}
+.ers-workspace .ers-assessment[data-assessment="review"]{background:#fff5dc;border-color:#d5a250;color:#754b06}
+.ers-workspace .ers-assessment[data-assessment="standard"]{background:#e9f5ee;border-color:#9fc9ab;color:#154a2a}
+.ers-workspace .condition-derived{display:none!important}
