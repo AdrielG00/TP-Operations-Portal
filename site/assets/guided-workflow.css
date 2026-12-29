@@ -39,3 +39,42 @@
 .ers-workspace #ers-scene [hidden]{display:none!important}
 .ers-workspace #scene-recovery{margin:12px 0;padding:12px;border:1px solid #bbcad9;border-radius:8px}
 .ers-workspace #scene-recovery [aria-pressed=true]{background:#0759ce;color:white}
+
+/* One shared live notes rail for Intake, Scene Verification and Vendor Sourcing. */
+#ers-guided-layout{min-width:0}
+#ers-guided-layout:not(.notes-ready) #ers-shared-notes{display:none!important}
+#ers-shared-notes{min-width:0;align-self:start;margin:12px 0 18px;padding:14px;overflow-wrap:anywhere}
+#ers-shared-notes h2{font-size:19px;margin-bottom:10px}
+#ers-shared-notes .shared-metrics{display:grid;gap:6px;margin:0 0 12px}
+#ers-shared-notes .shared-metric{border:1px solid #dbe4ec;border-radius:7px;padding:8px;background:#f7fafc}
+#ers-shared-notes .shared-metric span{display:block;font-size:12px;color:#4f6274}
+#ers-shared-notes .shared-metric strong{display:block;font-size:14px;color:#173750;font-weight:650}
+#ers-shared-notes label{display:block;font-weight:650;font-size:13px;margin:10px 0 4px}
+#ers-shared-notes textarea{width:100%;min-height:130px;padding:10px;font-size:13px;line-height:1.45;border:1px solid #bdcad7;border-radius:7px;background:#fff}
+#ers-shared-notes #shared-scene-text{min-height:100px}
+#ers-shared-notes .shared-copy{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#ers-shared-notes .shared-copy button{font-size:13px;padding:8px 10px}
+#ers-shared-notes .shared-copy [role=status]{font-size:12px;flex-basis:100%;min-height:0}
+#ers-guided-layout.notes-ready #ers-vcr-root .verification-layout{grid-template-columns:minmax(0,1fr)!important}
+#ers-guided-layout.notes-ready #ers-vcr-root .verification-output:not(:has(.equipment-change)){display:none!important}
+/* Preserve the React-owned equipment editor as an Intake control, not a second notes panel. */
+#ers-guided-layout.notes-ready #ers-vcr-root .verification-output:has(.equipment-change){position:static!important;max-height:none!important;overflow:visible!important;padding:0;border:0;box-shadow:none;margin:0;background:transparent}
+#ers-guided-layout.notes-ready #ers-vcr-root .verification-output>.section-heading,
+#ers-guided-layout.notes-ready #ers-vcr-root .verification-output>.script-output,
+#ers-guided-layout.notes-ready #ers-vcr-root .verification-output .summary-item:not(:has(.equipment-change)),
+#ers-guided-layout.notes-ready #ers-vcr-root .verification-output .summary-item:has(.equipment-change)>span,
+#ers-guided-layout.notes-ready #ers-vcr-root .verification-output .summary-item:has(.equipment-change)>strong,
+#ers-guided-layout.notes-ready #ers-vcr-root .verification-panel .action-row>button:first-child,
+#ers-guided-layout.notes-ready #ers-scene .call-buttons,
+#ers-guided-layout.notes-ready #ers-scene #access-preview,
+#ers-guided-layout.notes-ready #ers-scene .call-check{display:none!important}
+#ers-guided-layout.notes-ready #ers-vcr-root .verification-output .summary-item:has(.equipment-change){display:block;padding:0;border:0;background:transparent}
+#ers-guided-layout.notes-ready #ers-vcr-root .equipment-change{margin:0;width:100%}
+@media(min-width:1050px){
+ #ers-guided-layout.notes-ready.notes-stage{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(270px,1fr);align-items:start;gap:16px}
+ #ers-guided-layout.notes-ready.notes-stage>.tp-guided-stage{grid-column:1;min-width:0}
+ #ers-guided-layout.notes-ready.notes-stage>#ers-shared-notes{grid-column:2;grid-row:1;position:sticky;top:var(--call-offset,160px);max-height:calc(100vh - var(--call-offset,160px) - 12px);overflow:auto}
+ #ers-guided-layout.notes-ready #ers-vcr>.ers-grid:has(#ers-move){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #ers-guided-layout.notes-ready #ers-sourcing .ers-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr))}
+}
+@media(max-width:1049px){#ers-shared-notes{position:static;max-height:none;overflow:visible}}

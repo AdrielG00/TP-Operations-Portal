@@ -29,7 +29,7 @@ const progress=document.createElement('ol');
 nav.append(progress);
 e('tp-saved-moves').after(nav);
 
-let screens;
+let screens,sharedLayout,sharedNotes;
 if(ers){
   const coverage=e('ers-coverage'), sourcing=e('ers-sourcing'), dispatch=e('ers-dispatch');
   const confirmations=e('ers-confirmations');
@@ -41,6 +41,12 @@ if(ers){
   scene.id='ers-scene';scene.className='ers-panel';scene.innerHTML='<h2>2. Scene Verification</h2>';
   sourcing.before(scene);
   screens=[stage(e('ers-vcr')),stage(scene),stage(sourcing),stage(coverage),stage(dispatch,e('ers-notes'))];
+  sharedLayout=document.createElement('div');
+  sharedLayout.id='ers-guided-layout';
+  sharedNotes=document.createElement('aside');
+  sharedNotes.id='ers-shared-notes';sharedNotes.className='ers-panel';sharedNotes.setAttribute('aria-label','Live verification notes');sharedNotes.hidden=true;
+  screens[0].before(sharedLayout);
+  sharedLayout.append(...screens,sharedNotes);
 
   // Accident response is an independent tool that can be opened from every stage.
   const accident=e('tp-accident');
@@ -104,6 +110,7 @@ screens.forEach((screen,index)=>{
 });
 function show(index,focus=false){
   current=index;
+  if(ers){sharedLayout.classList.toggle("notes-stage",index<3);sharedNotes.hidden=index>=3;}
   if(!ers)e('quote-builder').hidden=index===0;
   screens.forEach((screen,i)=>{
     screen.hidden=i!==index;

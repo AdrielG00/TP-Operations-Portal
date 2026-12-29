@@ -297,7 +297,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <h3>Scene details <small>Optional · Skip or return later</small></h3>
     <div id="scene-kind"></div><div id="road-position" hidden></div><div id="storage-release" hidden></div><div id="ditch-position" hidden></div>
     <p id="scene-accident-prompt" hidden>Accident Protocol applies. Review the existing protocol below.</p>
-    <div id="residential-details" hidden><div id="res-location"></div><div id="res-driveway" hidden><div id="res-orientation"></div><div id="res-front"></div><div id="res-rear"></div></div><div id="res-power"></div><div id="res-entry"></div></div><div id="ground"></div>
+    <div id="residential-details" hidden><div id="res-location"></div></div><div id="ground"></div>
     <div id="ground-other" hidden><label>Describe the surface<input id="ground-description" maxlength="120"></label><div id="other-solid"></div></div>
     <div id="soft" hidden><div id="stuck-state" hidden></div>
       <label>How far is it from solid ground? (ft)
@@ -305,6 +305,8 @@ document.addEventListener('DOMContentLoaded', () => {
       </label>
       <p id="scene-photo-reminder">Request photos of the unit, surrounding terrain and the access path to the front of the unit.</p>
     </div>
+    <label id="res-other-row" hidden>Describe property location<input id="res-other-description" maxlength="120"></label>
+    <div id="res-driveway" hidden><div id="res-orientation"></div><div id="res-end" hidden></div></div><div id="res-entry" hidden></div>
     <div id="access"></div>
     <div id="blocked" hidden>
       <div id="obstacles"></div>
@@ -360,15 +362,40 @@ document.addEventListener('DOMContentLoaded', () => {
   const scene=()=>ers?(sceneCodes[selected('scene-kind')[0]]||''):'';
   const residential=()=>scene()==='residence';
   const roadsideResidential=()=>scene()==='roadside'&&selected('road-position')[0]==='Residential area';
-  const usesGround=()=>residential()||roadsideResidential()||scene()==='ditch';
-  const usesAccess=()=>['roadside','residence','storage','ditch'].includes(scene());
+  const propertyLocation=()=>selected('res-location')[0]||'';
+  const driveway=()=>residential()&&propertyLocation()==='Driveway';
+  const needsEntry=()=>residential()&&['Side of house','Backyard','Front yard','Other'].includes(propertyLocation());
+  const canMove=()=>{
+    let state={};try{state=JSON.parse(liveUnit?.fingerprint||'{}')}catch{}
+    const operable=state.operable;
+    return operable===true||/^(yes|true)$/i.test(String(operable||''));
+  };
+  const usesGround=()=>residential()&&!!propertyLocation()||roadsideResidential()||scene()==='ditch';
+  const usesAccess=()=>['roadside','storage','ditch'].includes(scene())||(residential()&&!!propertyLocation()&&!driveway()&&!canMove());
+  function exposedEnd(){
+    if(!driveway())return '';
+    const orientation=selected('res-orientation')[0];
+    return orientation==='Backed in'?'Front':orientation==='Nosed in'?'Rear':orientation==='Sideways'?selected('res-end')[0]||'':'';
+  }
+  function requiredEnd(){
+    const text=String(liveUnit?.logistics||'');
+    if(/\bfront[- ]lift tow candidate\b/i.test(text))return 'Front';
+    if(/\brear[- ]lift tow candidate\b/i.test(text))return 'Rear';
+    return '';
+  }
+  function potentialWinch(){
+    if(!residential()||canMove())return false;
+    const end=exposedEnd(),required=requiredEnd();
+    return end==='Neither'||(required&&['Front','Rear'].includes(end)&&required!==end)||usesAccess()&&['Limited access','Inaccessible'].includes(selected('access')[0]);
+  }
+  const winchFlag='Potential winching — if the unit cannot be repositioned under its own power, confirm winching requirements with the vendor.';
   const softGround=()=>usesGround()&&(['Gravel','Grass','Dirt','Mud','Sand'].includes(selected('ground')[0])||(selected('ground')[0]==='Other'&&selected('other-solid')[0]==='No'));
   let previousScene='',sceneVendor=[],sceneInternal=[];
   const setChoice=(id,value)=>groups[id].forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===value)));
   function syncNativeScene(){
     if(!ers)return;
     const n=$('#sceneType');
-    if(!n||n.value===scene())return;
+    if(!n||n.value===scene()){if(find('#access').hidden===usesAccess()||find('#res-end').hidden===(driveway()&&!canMove()&&selected('res-orientation')[0]==='Sideways')){update();window.TPLabor.refresh();}return;}
     setChoice('scene-kind',Object.keys(sceneCodes).find(k=>sceneCodes[k]===n.value)||'');
     update();
     window.TPLabor.refresh();
@@ -379,20 +406,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   choices('res-location','Where is the unit on the property?', ['Driveway','Garage','Side of house','Backyard','Front yard','Street','Other']);
   choices('res-orientation','How is the unit parked?', ['Nosed in','Backed in','Sideways','Unknown']);
-  choices('res-front','Is the front accessible for hookup?', ['Yes','No','Unknown']);
-  choices('res-rear','Is the rear accessible for hookup?', ['Yes','No','Unknown']);
-  choices('res-power','Can the unit safely reposition under its own power?', ['Yes','No','Unknown']);
+  choices('res-end','Which end is accessible for hookup?', ['Front','Rear','Both','Neither','Unknown']);
   choices('res-entry','Will towing equipment enter the property beyond normal driveway or street access?', ['Yes','No','Unknown']);
   const resValue=id=>selected(id)[0]||'';
-  const waiver=()=>residential()&&(resValue('res-entry')==='Yes'||(resValue('res-entry')!=='No'&&['Grass','Dirt','Mud'].includes(resValue('ground'))&&resValue('access')==='Accessible'));
+  const waiver=()=>needsEntry()&&(resValue('res-entry')==='Yes'||(resValue('res-entry')!=='No'&&['Grass','Dirt','Mud'].includes(resValue('ground'))&&resValue('access')==='Accessible'));
   const waiverText='Property Liability Waiver Required — submit property damage liability waiver to customer prior to service.';
   function residentialNotes(){
     if(!residential())return [];
-    const loc=resValue('res-location'),drive=loc==='Driveway';
-    const notes=[loc&&'Residential location: '+loc,drive&&resValue('res-orientation')&&'Orientation: '+resValue('res-orientation'),drive&&resValue('res-front')&&'Front access: '+resValue('res-front'),drive&&resValue('res-rear')&&'Rear access: '+resValue('res-rear'),resValue('res-power')&&'Can reposition under power: '+resValue('res-power')];
-    if(drive&&resValue('res-front')==='No'&&resValue('res-power')==='No')notes.push('Potential repositioning / winching if front hookup required');
-    if(waiver())notes.push(waiverText);
-    return notes.filter(Boolean);
+    const loc=propertyLocation(),orientation=resValue('res-orientation'),end=exposedEnd();
+    return [loc&&'Residential location: '+loc+(loc==='Other'&&val('res-other-description')?' — '+val('res-other-description'):''),
+      driveway()&&orientation&&'Orientation: '+orientation,
+      driveway()&&end&&end!=='Unknown'&&(orientation==='Sideways'?'Reported accessible end: ':'Apparent exposed end: ')+end].filter(Boolean);
   }
   choices('ground','What surface is the unit sitting on?', ['Concrete','Pavement','Gravel','Grass','Dirt','Mud','Sand','Other']);
   choices('stuck-state','Is it parked or physically stuck?', ['Parked','Stuck','Unknown']);
@@ -544,8 +568,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if(k==='accident')flags.push('Accident protocol applicable');
     if(k==='ditch'&&unknown('ditch-position'))missing.push('unit position');
     if(residential()){
-      for(const [id,label] of [['res-location','property location'],['res-power','ability to reposition'],['res-entry','equipment property entry']])if(unknown(id))missing.push(label);
-      if(v('res-location')==='Driveway')for(const [id,label] of [['res-orientation','parking orientation'],['res-front','front access'],['res-rear','rear access']])if(unknown(id))missing.push(label);
+      if(unknown('res-location'))missing.push('property location');
+      if(propertyLocation()==='Other'&&!val('res-other-description').trim())missing.push('property location description');
+      if(needsEntry()&&unknown('res-entry'))missing.push('equipment property entry');
+      if(driveway()&&unknown('res-orientation'))missing.push('parking orientation');
+      if(driveway()&&!canMove()&&v('res-orientation')==='Sideways'&&unknown('res-end'))missing.push('accessible end');
+      if(potentialWinch())flags.push(winchFlag);
     }
     if(usesGround()){
       if(unknown('ground'))missing.push('ground type');
@@ -572,8 +600,8 @@ document.addEventListener('DOMContentLoaded', () => {
     status.textContent = '';
     const k=scene(),v=id=>selected(id)[0]||'';
     if(previousScene&&previousScene!==k){
-      for(const id of ['road-position','storage-release','ditch-position','res-location','res-orientation','res-front','res-rear','res-power','res-entry','ground','other-solid','access','obstacles','stuck-state'])setChoice(id,'');
-      feet.value='';extra.value='';find('#ground-description').value='';
+      for(const id of ['road-position','storage-release','ditch-position','res-location','res-orientation','res-end','res-entry','ground','other-solid','access','obstacles','stuck-state'])setChoice(id,'');
+      feet.value='';extra.value='';find('#ground-description').value='';find('#res-other-description').value='';
     }
     previousScene=k;
     find('#road-position').hidden=k!=='roadside';
@@ -581,7 +609,15 @@ document.addEventListener('DOMContentLoaded', () => {
     find('#ditch-position').hidden=k!=='ditch';
     find('#scene-accident-prompt').hidden=k!=='accident';
     find('#residential-details').hidden=!residential();
-    find('#res-driveway').hidden=v('res-location')!=='Driveway';
+    find('#res-other-row').hidden=!residential()||propertyLocation()!=='Other';
+    find('#res-driveway').hidden=!driveway();
+    find('#res-end').hidden=!driveway()||canMove()||v('res-orientation')!=='Sideways';
+    find('#res-entry').hidden=!needsEntry();
+    if(!driveway()){setChoice('res-orientation','');setChoice('res-end','');}
+    if(canMove()||v('res-orientation')!=='Sideways')setChoice('res-end','');
+    if(!needsEntry())setChoice('res-entry','');
+    if(propertyLocation()!=='Other')find('#res-other-description').value='';
+    if(!usesAccess())setChoice('access','');
     find('#ground').hidden=!usesGround();
     find('#ground-other').hidden=!usesGround()||v('ground')!=='Other';
     find('#soft').hidden=!softGround();
@@ -599,11 +635,12 @@ document.addEventListener('DOMContentLoaded', () => {
       k==='roadside'&&v('road-position')&&'Roadside position: '+v('road-position'),
       k==='storage'&&v('storage-release')&&'Released for pickup: '+v('storage-release'),
       k==='ditch'&&v('ditch-position')&&'Unit position: '+v('ditch-position'),
-      ...residentialNotes().filter(x=>!x.includes(waiverText)),
-      residential()&&v('res-entry')&&'Equipment property entry: '+v('res-entry'),
+      ...residentialNotes().slice(0,1),
       usesGround()&&v('ground')&&'Surface: '+v('ground')+(v('ground')==='Other'&&val('ground-description')?' — '+val('ground-description'):''),
       usesGround()&&v('ground')==='Other'&&v('other-solid')&&'Solid ground: '+v('other-solid'),
       softGround()&&feet.value!==''&&feet.validity.valid&&feet.value+' ft from solid ground',
+      ...residentialNotes().slice(1),
+      needsEntry()&&v('res-entry')&&'Equipment property entry: '+v('res-entry'),
       usesAccess()&&v('access')&&'Wrecker access: '+v('access'),
       blocked&&selected('obstacles').length&&'Obstructions: '+selected('obstacles').join(', '),
       blocked&&extra.value.trim()&&'Obstruction details: '+extra.value.trim()
@@ -637,6 +674,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if(ers&&$('#sceneType'))setChoice('scene-kind',Object.keys(sceneCodes).find(k=>sceneCodes[k]===$('#sceneType').value)||'');
     previousScene=scene();
+    if(ers&&selected('res-orientation')[0]==='Sideways'&&!selected('res-end').length){
+      const front=data['res-front']?.[0],rear=data['res-rear']?.[0];
+      setChoice('res-end',front==='Yes'&&rear==='Yes'?'Both':front==='Yes'?'Front':rear==='Yes'?'Rear':front==='No'&&rear==='No'?'Neither':'');
+    }
+    find('#res-other-description').value=data.resOtherDescription||'';
     find('#ground-description').value=data.groundDescription||'';
     find('#recovery-amount').value=data.charge||'';find('#recovery-reason').value=data.reason||'';
     feet.value = data.feet || '';
@@ -648,7 +690,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const read = saved.read.bind(saved), load = saved.restore.bind(saved);
   saved.read = () => ({...read(), pickupAccess:{
     ...Object.fromEntries(Object.keys(groups).map(id => [id,selected(id)])),
-    feet:feet.value, extra:extra.value,groundDescription:find('#ground-description').value,charge:find('#recovery-amount').value,reason:find('#recovery-reason').value
+    feet:feet.value, extra:extra.value,groundDescription:find('#ground-description').value,resOtherDescription:find('#res-other-description').value,charge:find('#recovery-amount').value,reason:find('#recovery-reason').value
   }});
   saved.restore = data => { restore(data.pickupAccess);load(data); };
 
@@ -686,7 +728,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   jump('Vehicle & VCR',()=>$('#tp-unit-kind').parentElement);
 
-  jump('Review notes',()=>$('#tp-unit-kind').value==='boat'?$('#tp-boat-vcr pre'):$('.verification-output'));
+  jump('Review notes',()=>ers?$('#ers-shared-notes'):$('#tp-unit-kind').value==='boat'?$('#tp-boat-vcr pre'):$('.verification-output'));
   if(ers)jump('Scene Verification →',()=>{window.TPGuided.show(1);return panel;});
   else jump('Next · Vendors →',()=>{window.TPGuided.show(1);});
   stages[0].querySelector('.call-cue').after(shortcuts);
@@ -721,26 +763,42 @@ document.addEventListener('DOMContentLoaded', () => {
   check.setAttribute('role','status');
   find('#access-preview').before(check);
   // Keep the internal notes separate from vendor-facing wording.
-  const rail=document.createElement('div');
-  rail.className='flow-rail';
-  rail.innerHTML='<strong>Scene Verification</strong><p></p><div><button type="button">Open scene verification</button><button type="button">Copy combined notes</button></div><small>Includes internal VCR details. Use the vendor script for calls.</small><span role="status"></span>';
-  rail.querySelector('button').onclick=()=>{window.TPGuided.show(1);panel.scrollIntoView({block:'start'});};
-  rail.querySelectorAll('button')[1].onclick=async()=>{
-    await copy(true);
-    put(rail.querySelector('[role=status]'),status.textContent);
-  };
+  const rail=ers?$('#ers-shared-notes'):document.createElement('div');
+  rail.innerHTML=ers?'<h2>Verification Notes</h2><div class="shared-metrics"></div><label for="shared-vcr-text">VCR notes</label><textarea id="shared-vcr-text" rows="7" readonly></textarea><section id="shared-scene-section" hidden><label for="shared-scene-text">Scene notes</label><textarea id="shared-scene-text" rows="5" readonly></textarea></section><div class="shared-copy"><button type="button" id="shared-copy-vcr">Copy VCR</button><button type="button" id="shared-copy-scene" hidden>Copy scene</button><button type="button" id="shared-copy-combined" hidden>Copy combined notes</button><span role="status"></span></div>':'<span role="status"></span>';
+  if(ers){
+    // Keep a single stable set of DOM nodes. React continues to own its VCR and editor.
+    const metrics=rail.querySelector('.shared-metrics');
+    for(const title of ['Profile','Towability','Recommended equipment','Reason']){
+      const row=document.createElement('div');row.className='shared-metric';const label=document.createElement('span');label.textContent=title;const value=document.createElement('strong');value.textContent='Pending';row.append(label,value);metrics.append(row);
+    }
+    $('#ers-guided-layout').classList.add('notes-ready');
+    const write=async text=>{
+      const result=rail.querySelector('[role=status]');
+      if(!text){put(result,'No details yet.');return;}
+      try{await navigator.clipboard.writeText(text);put(result,'Copied.');}catch{put(result,'Clipboard unavailable. Select and copy the notes manually.');}
+    };
+    $('#shared-copy-vcr').onclick=()=>write($('#shared-vcr-text').value);
+    $('#shared-copy-scene').onclick=()=>write($('#shared-scene-text').value);
+    $('#shared-copy-combined').onclick=()=>write([$('#shared-vcr-text').value,$('#shared-scene-text').value].filter(Boolean).join('\n'));
+  }
   function showRail(){
     if(!ers)return;
-    const output=native.querySelector('.verification-output');
-    if (output && !output.contains(rail)) output.append(rail);
-    put(rail.querySelector('strong'),'Scene verification');
-    put(rail.querySelector('p'),sceneInternal.length?'Scene details are available in the Scene Verification tab.':'Optional · Complete the Scene Verification tab.');
+    const output=native.querySelector('.verification-output'),boat=$('#tp-unit-kind').value==='boat';
+    const summary=[...(output?.querySelectorAll('.summary-item')||[])].map(item=>item.querySelector(':scope > strong')?.textContent||'Pending');
+    const values=boat?[liveUnit?.unit||'Boat',liveUnit?.pullable?'Towable':'Review handling',liveUnit?.equipment||'Pending',liveUnit?.logistics||'Pending']:summary;
+    rail.querySelectorAll('.shared-metric strong').forEach((node,index)=>put(node,values[index]||'Pending'));
+    const vcr=window.TPVCRNotes?.()||$('#ers-vcr-note')?.value||liveUnit?.notes||'';
+    const notes=window.TPSceneNotes?.()||'';
+    if($('#shared-vcr-text').value!==vcr)$('#shared-vcr-text').value=vcr;
+    if($('#shared-scene-text').value!==notes)$('#shared-scene-text').value=notes;
+    for(const [id,hide] of [['shared-scene-section',!notes],['shared-copy-scene',!notes],['shared-copy-combined',!notes||!vcr]])if($('#'+id).hidden!==hide)$('#'+id).hidden=hide;
+    const btn=$('#shared-copy-vcr');if(btn.disabled!==!vcr)btn.disabled=!vcr;
   }
   const vendorFold=document.createElement('details');
   vendorFold.className='vendor-fold';
   const summary=document.createElement('summary');
   vendorFold.append(summary);
-  if(ers){const btn=document.createElement('button');btn.type='button';btn.textContent='Edit Scene Verification';btn.onclick=()=>window.TPGuided.show(1);vendorFold.append(btn);}
+  if(ers)vendorFold.hidden=true;
   stages[ers?2:1].querySelector('.call-cue').after(vendorFold);
   function accessSummary(){
     const line=find('#access-preview').textContent;
@@ -750,7 +808,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function reviewAccess(){
     accessSummary();
-    const blocked=selected('access')[0]==='Inaccessible';
+    const blocked=usesAccess()&&selected('access')[0]==='Inaccessible';
     const winch=selected('winch')[0];
     put(check,blocked && winch==='No'?'Confirm how the vendor will reach the unit without winching.':
       winch==='Yes'?'Confirm the recovery plan and any extra charges with the vendor.':'');
@@ -821,12 +879,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const semiBox=document.createElement('section');
   semiBox.className='semi-summary';
   semiBox.hidden=true;
-  if(rail.parentNode)rail.before(semiBox);
+  if(ers)rail.querySelector('.shared-metrics').after(semiBox);
   function semiSummary(){
     const plan=!dual && liveUnit?.semiPlan;
     if(semiBox.hidden===!!plan)semiBox.hidden=!plan;
     if(!plan)return;
-    if(rail.parentNode && semiBox.parentNode!==rail.parentNode)rail.before(semiBox);
+    if(ers&&semiBox.parentNode!==rail)rail.querySelector('.shared-metrics').after(semiBox);
     put(semiBox,[plan.split?'Split tow · Tractor + trailer':'Semi combination · Coupled',...plan.lines].join('\n'));
   }
   function refreshDock(){
@@ -1157,18 +1215,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     previous=index;
   });
-  const copies=document.createElement('div');
-  copies.className='flow-jump';
-  for(const [label,readText] of [
-    ['Copy equipment',()=>[liveUnit?.equipment,liveUnit?.carrierDetails,detailNotes(),wheelNote()].filter(Boolean).join('\n')],
-    ['Copy move summary',()=>[liveUnit?.notes,detailNotes(),wheelNote(),pairNote,ers?window.TPSceneNotes?.():find('#access-preview').textContent,window.TPLabor.read().selected.includes('recovery')&&val('recovery-reason'),$(ers?'#ers-oop-note':'#sq-note')?.value].filter(Boolean).join('\n')]
-  ]){
-    const b=document.createElement('button');b.type='button';b.textContent=label;
-    b.onclick=async()=>{const text=readText();const result=rail.querySelector('[role=status]');if(!text){put(result,'No details yet.');return;}
-      try{await navigator.clipboard.writeText(text);put(result,'Copied.');}catch{put(result,'Select the notes to copy manually.');}};
-    copies.append(b);
+  if(ers){
+    const b=document.createElement('button');b.type='button';b.id='ers-copy-move-summary';b.textContent='Copy move summary';
+    b.onclick=async()=>{
+      const text=[window.TPVCRNotes?.(),window.TPSceneNotes?.(),window.TPLabor.read().selected.includes('recovery')&&val('recovery-reason'),$('#ers-oop-note')?.value].filter(Boolean).join('\n');
+      try{if(text)await navigator.clipboard.writeText(text);put($('#ers-copy-status'),text?'Copied.':'No details yet.');}catch{put($('#ers-copy-status'),'Clipboard unavailable. Copy notes separately.');}
+    };
+    $('#ers-notes').append(b);
   }
-  rail.append(copies);
   if(ers)window.TPVCRNotes=()=>[$('#ers-vcr-note')?.value||liveUnit?.notes,wheelNote(),detailNotes(),pairNote].filter(Boolean).join('\n');
   panel.addEventListener('input',()=>{
     if($('#tp-unit-kind').value==='boat'){if(ers)window.TPLabor.refresh();return;}
