@@ -1,0 +1,105 @@
+name: Add Coolmore Client SOP
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Commit and deploy after validation (unchecked = test only)'
+        type: boolean
+        required: true
+        default: true
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: tp-operations-portal-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and validate Coolmore SOP
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYINSTALL'
+          from pathlib import Path
+          import base64, hashlib, re
+          from html.parser import HTMLParser
+
+          page = Path('site/legacy/clients.html')
+          pdf = Path('site/legacy/SOPs/Coolmore.pdf')
+          data = base64.b64decode('JVBERi0xLjQKJZOMi54gUmVwb3J0TGFiIEdlbmVyYXRlZCBQREYgZG9jdW1lbnQgKG9wZW5zb3VyY2UpCjEgMCBvYmoKPDwKL0YxIDIgMCBSIC9GMiAzIDAgUgo+PgplbmRvYmoKMiAwIG9iago8PAovQmFzZUZvbnQgL0hlbHZldGljYSAvRW5jb2RpbmcgL1dpbkFuc2lFbmNvZGluZyAvTmFtZSAvRjEgL1N1YnR5cGUgL1R5cGUxIC9UeXBlIC9Gb250Cj4+CmVuZG9iagozIDAgb2JqCjw8Ci9CYXNlRm9udCAvSGVsdmV0aWNhLUJvbGQgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgL05hbWUgL0YyIC9TdWJ0eXBlIC9UeXBlMSAvVHlwZSAvRm9udAo+PgplbmRvYmoKNCAwIG9iago8PAovQ29udGVudHMgOCAwIFIgL01lZGlhQm94IFsgMCAwIDYxMiA3OTIgXSAvUGFyZW50IDcgMCBSIC9SZXNvdXJjZXMgPDwKL0ZvbnQgMSAwIFIgL1Byb2NTZXQgWyAvUERGIC9UZXh0IC9JbWFnZUIgL0ltYWdlQyAvSW1hZ2VJIF0KPj4gL1JvdGF0ZSAwIC9UcmFucyA8PAoKPj4gCiAgL1R5cGUgL1BhZ2UKPj4KZW5kb2JqCjUgMCBvYmoKPDwKL1BhZ2VNb2RlIC9Vc2VOb25lIC9QYWdlcyA3IDAgUiAvVHlwZSAvQ2F0YWxvZwo+PgplbmRvYmoKNiAwIG9iago8PAovQXV0aG9yIChcKGFub255bW91c1wpKSAvQ3JlYXRpb25EYXRlIChEOjIwMjYxMjMxMDkwOTU3LTA1JzAwJykgL0NyZWF0b3IgKFwodW5zcGVjaWZpZWRcKSkgL0tleXdvcmRzICgpIC9Nb2REYXRlIChEOjIwMjYxMjMxMDkwOTU3LTA1JzAwJykgL1Byb2R1Y2VyIChSZXBvcnRMYWIgUERGIExpYnJhcnkgLSBcKG9wZW5zb3VyY2VcKSkgCiAgL1N1YmplY3QgKFwodW5zcGVjaWZpZWRcKSkgL1RpdGxlIChcKGFub255bW91c1wpKSAvVHJhcHBlZCAvRmFsc2UKPj4KZW5kb2JqCjcgMCBvYmoKPDwKL0NvdW50IDEgL0tpZHMgWyA0IDAgUiBdIC9UeXBlIC9QYWdlcwo+PgplbmRvYmoKOCAwIG9iago8PAovRmlsdGVyIFsgL0FTQ0lJODVEZWNvZGUgL0ZsYXRlRGVjb2RlIF0gL0xlbmd0aCAxOTkyCj4+CnN0cmVhbQpHYXRtPD51VEs7J1JmLkdnbnRZOiQnJTVbVmdbNVQlRC1GRFRTXjptJixXKkIkO24mWyxNQ0dmbkRqNzhbUmopQz48M1crQFYjQGJTOSsvSDw/Lzc1YSJgJ1gjNE5kanJqYCxrJGg0UURoc3FxXl9CXz1NLCZjWysiMGVOQG9gPloqVGJAcTYmRVxKNGpQW1ouSF1VTilnQTMiSWBDWFBlZFVuNmJUWEE2ISIjZ1kobnNzLyJUc1w4ZlllcGItTklKXVhAUjUoLCU8MlRNKFVKP0FUOGZeZUZabC5SaWVza2ohcDVePGFhPmlfOkIyRjoiNzpHMWhtTTpWRFwuRFBwb1NfR0NGYUctY2w5PXJqOCFBc1w7OSppSV5LMU5jTnVzaGFhQ0FibWJQdVsobmhgaS5fLDFuSl9UKnMwRSNyLio4OkpXbCw6QDJnPUhnWScmKW1TKTFTN1JmPCI+QGcwUF51QkVxQjtRPUYidGI4cEc+ZGgubDJsX3JVYzZvPmAoYyVLVT1iRFAvblBpa19fIlolIkxbRy0sYUZlN0AjP1xTc0VWT1pgby80dSdRNm1ja1EwTSttLmhuWlc2UFUuJjZvRV1NKCcjYkxnRHI9TUVILTBPPyRHcEBlSkRvRGQ9cCpPWCteLWxpKjtVNVYmWSgkKihyPk0pOFIoMyo7ITRLRV40KjgyaEpdIitjaF9xQXBvTF9aNF1JYnVnWFEzXC1zUitKUWxRKG4qYWVvUS5QYV9DM1o9J19ePEMmUnImXktUbGRDJWBRV0c3XVZBIWQmbGQ1a09lUyUtdDU9YCZAZSZmV0hFQy9oY0s4OEtARFAyIVJaKyIkOiRtWFphTnM2YV9pQWYwI1RwLTk8QTJRSHNZUU1ycUE7bVpfYzcpPW4uMmZaamAnXVJabWpiMiwiWTFhaVhaUXRUJEhQWEIkKThyOCsiL0spM0cjRT9NQnNEOWBiXy1nV0MuRF9kdW9YJVtOcyFRUDxfaTYuMTdiL1RGKy5LXGg4ZSxEXHUkLmxJdDc/S1lTbSxINj82PUkjQzY9KnEwdCFSY3I6KidcND1HVEQnaWYocUtyJS9JOTckbSlxazkhcz5XN180bmIzOyxPUiNPcTdLSy10R01hVVhsO3MibmJVbUtdKU9dQ1IjWC04ZSNKRjhkKURJVj9hKW5cIl89OlgsPGFwQUJPQS9nbUNeTFFnK0BKXjBAQ3VDNVhDc2o8YlwjNUtWMExJXyRbZ2RzQHNHZTM1XCM1VEViR15eNiU7TGw2dTA8Qyc2Z0w4I0VeWSVbYVM0ITllR3AsMWhrPjU5QGBcR3RZOlxSazVnWCJAdF5mS2Y3aWI3KERAUV1QOyVQMCJkI1pTZVghPnVoVDAsMzRVMTt1ZFlIS3BGbDBoc2B1SDdXXGIqMXVMXWRmUCJOaE1BYUUpXjs2T1JmU1tiJSt0SF0zU2lCJXVQZlkkOmkhNSNxTTpaQmhcTFQzLSEpLk1KKGMnbEgsaXBQOjhNbWoqUUIoVkA7Q2E1XSdFZk46amVkZyxPKlw8dFZSZWhjLjlVLGtwbiMtLFdsOEM6RkRCV0YsXD4odUhJR1JBSnA5TmFAU2Q/LHBiSEY6aSZLW21eZmMmX0VNPTVPMVFlVCkidSpIR2ZVYW9MOytaWiRoMSprb2BYcT9dTWJKJztobC50IjxodEUzSjxLZV86ISw3dVJXOjBmZVxZTGo3XWlibF9ZX09EIy1mQiU6cD9jRDV1JFA8ZiNDdUFPUCdrRlktay9zZ0gvajosNicncU5YQlVqSE5gT0FNR1RiIUxVMiJRNzxQcm44K1lOa2Y5M1kvOWJWY0RacHBYPyFyJk5lTiJvJjYtSER1PlghNUEwOj5VVipAYSFuPDIvSStIL106L1RWTXRwXylOT0hlVFc5cWdYLUdTPjtOVlxDMUlzRSg4bEx1LXIyKEZJXz0ydHNIQF5QU2wxQykkM2NDPVguXmBhODNHPC5cW0htNWViWCE9XyJFVjkuTmFORy1Jc0o2U1NhPUJ1WlpuPGU/XzRcTXBJTGwmUV9USydNZ2NqNV46bj1ubj1JbCpbP25HPlhlYG5sOU9IWjZGQUJtSC1CMHNCcl9BcjZZWTZYTWlKb0drazg4Wmc3JiFZQC0kZDlROE5JTUpOXktmZXJkOiUiLmpzc2EwKW8+X1tBR2IlajdvXC5IaixrV0UjT3A3TU9PPDNQKy0+MU81Wy9zY0AyO0I/aGpOK2xSTlZWZ10sKicoYGpxWCxAWW5rXkdqUFVXNW5RTD9GNE1JVE5UMGpHMFRdSzI6bTFZWl5XOHFYO2o0Mlw4SDdObTlSYXJMPilNPzlKVj8kPCksQmYnRm41Vz9nZVZTQkJbJ2lSX3NwQCpUO1Q/cSJrdCImSnV0OWI0Yl05STpAU1dVJFxAPVNwUCZTXj4wWiwwS2RMZ2xBSytgJzxhNT5BTktzME9oaUtbYiZLZlxrcmZORG1BK0xaRUFRNkVhXC1bYF9LLUlGaSQ6I2otIXRONUE+RWp1UiNxZlNOJFM/KmI7bTtQPTUsLyotVzMrIyhrXyUsZ3VBVFRBaGNHOm0lLG9zcWZtOSxuaVw4a09eLDFsVjNqN15TITFJUGFEYjg8JDMnYSIhQFJtTEZqTXFTfj5lbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA5CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDA2MSAwMDAwMCBuIAowMDAwMDAwMTAyIDAwMDAwIG4gCjAwMDAwMDAyMDkgMDAwMDAgbiAKMDAwMDAwMDMyMSAwMDAwMCBuIAowMDAwMDAwNTE0IDAwMDAwIG4gCjAwMDAwMDA1ODIgMDAwMDAgbiAKMDAwMDAwMDg2MiAwMDAwMCBuIAowMDAwMDAwOTIxIDAwMDAwIG4gCnRyYWlsZXIKPDwKL0lEIApbPDM1ZDU3MzgxNGUwM2MyNjc4NTM1MTliNmI3NmY1Yjc3PjwzNWQ1NzM4MTRlMDNjMjY3ODUzNTE5YjZiNzZmNWI3Nz5dCiUgUmVwb3J0TGFiIGdlbmVyYXRlZCBQREYgZG9jdW1lbnQgLS0gZGlnZXN0IChvcGVuc291cmNlKQoKL0luZm8gNiAwIFIKL1Jvb3QgNSAwIFIKL1NpemUgOQo+PgpzdGFydHhyZWYKMzAwNAolJUVPRgo=', validate=True)
+          assert hashlib.sha256(data).hexdigest() == 'e4cf6f053bef90541f1d4ba4c490f5d607413ca263b8e9a4490402e66ddf657b'
+          assert data.startswith(b'%PDF-') and b'%%EOF' in data[-64:]
+          html = page.read_bytes().decode('utf-8')
+          anchor = '<a class="tp-resource-card" href="SOPs/JRSchugel.pdf">J&amp;R Schugel</a>'
+          card = '<a class="tp-resource-card" href="SOPs/Coolmore.pdf">Coolmore Truck Lines</a>'
+
+          class Cards(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.links=[]
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if tag == 'a' and 'tp-resource-card' in attrs.get('class', '').split():
+                      self.links.append(attrs.get('href'))
+          def links(markup):
+              parser = Cards()
+              parser.feed(markup)
+              return parser.links
+
+          before = links(html)
+          assert before.count('SOPs/JRSchugel.pdf') == 1, 'Expected unique J&R SOP card'
+          count = before.count('SOPs/Coolmore.pdf')
+          assert count in (0, 1), 'Duplicate Coolmore SOP entries; stopping'
+          if count == 0:
+              assert html.count(anchor) == 1, 'Client SOP layout has changed; stopping'
+              updated = html.replace(anchor, anchor + card, 1)
+              expected = before.copy()
+              expected.insert(expected.index('SOPs/JRSchugel.pdf') + 1, 'SOPs/Coolmore.pdf')
+          else:
+              assert html.count(card) == 1, 'Existing Coolmore card differs; stopping'
+              updated = html
+              expected = before
+          assert links(updated) == expected, 'Unexpected change to client SOP cards'
+          if pdf.exists():
+              assert pdf.read_bytes() == data, 'A different Coolmore PDF already exists; stopping'
+          else:
+              pdf.write_bytes(data)
+          if updated != html:
+              page.write_bytes(updated.encode('utf-8'))
+          assert pdf.read_bytes() == data
+          assert links(page.read_text(encoding='utf-8')).count('SOPs/Coolmore.pdf') == 1
+          print('Coolmore SOP installed and validated; all other client cards preserved.')
+          PYINSTALL
+      - name: Commit and push only the Coolmore update
+        if: inputs.deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -- site/legacy/clients.html site/legacy/SOPs/Coolmore.pdf
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Add Coolmore Truck Lines client SOP'
+            git push origin HEAD:main
+          fi
+      - uses: actions/configure-pages@v5
+        if: inputs.deploy
+      - uses: actions/upload-pages-artifact@v3
+        if: inputs.deploy
+        with:
+          path: site
+  deploy:
+    if: inputs.deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy validated portal
+        id: deployment
+        uses: actions/deploy-pages@v4
